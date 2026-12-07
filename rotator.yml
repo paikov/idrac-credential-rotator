@@ -1,0 +1,163 @@
+---
+# Create or rotate the admin/monitor accounts on Dell iDRACs, keeping the credentials in Vault.
+#
+# Environment:
+#   IDRAC_USERNAME, IDRAC_PASSWORD  current credentials (read from Vault if unset)
+#   IDRAC_ROTATE_AFTER_DAYS         rotate when this many days have passed (rotate immediately if unset)
+#   IDRAC_ADMIN_USERNAME            username of the Administrator user (default: admin)
+#   IDRAC_MONITOR_USERNAME          username of the ReadOnly user (default: monitor)
+#   IDRAC_DISABLE_OTHER_USERS       set to false to keep other accounts enabled (disable all other accounts if unset)
+#   IDRAC_JUMPHOST                  connect to iDRAC via jumphost, configured either as "host" or "user@host" (connect directly if unset)
+#   VAULT_ADDR, VAULT_TOKEN         self explanatory
+#   VAULT_MOUNT                     set to your mount, such as "/ui/my_org/secrets"
+#   VAULT_PATH                      set to Vault base path to read/write secrets (default: "accounts/idrac")
+- name: Rotate iDRAC credentials
+  hosts: idrac
+  connection: local
+  gather_facts: false
+  serial: 1
+  vars:
+    # Vault vars
+    vault_mount: "{{ lookup('env', 'VAULT_MOUNT') }}"
+    vault_prefix: "{{ lookup('env', 'VAULT_PREFIX') | default('accounts/idrac', true) }}"
+    # iDRAC vars
+    idrac_url: "{{ idrac_scheme | default('https') }}://{{ ansible_host }}:{{ idrac_port | default(443) }}"
+    accounts_url: "{{ idrac_url }}/redfish/v1/AccountService/Accounts"
+    system_path: "/redfish/v1/Systems/System.Embedded.1"
+    env_user: "{{ lookup('env', 'IDRAC_USERNAME') }}"
+    env_password: "{{ lookup('env', 'IDRAC_PASSWORD') }}"
+    admin_name: "{{ lookup('env', 'IDRAC_ADMIN_USERNAME') | default('admin', true) }}"
+    monitor_name: "{{ lookup('env', 'IDRAC_MONITOR_USERNAME') | default('monitor', true) }}"
+    rotate_after_days: "{{ lookup('env', 'IDRAC_ROTATE_AFTER_DAYS') }}"
+    disable_others: "{{ lookup('env', 'IDRAC_DISABLE_OTHER_USERS') | lower | default('true', true) }}"
+    service_tag: "{{ idrac_service_tag | default(service_root.json.Oem.Dell.ServiceTag) }}"
+    # Connectivity vars
+    jumphost: "{{ lookup('env', 'IDRAC_JUMPHOST') }}"
+    via: "{{ 'idrac_jumphost' if jumphost != '' else inventory_hostname }}"
+  tasks:
+    - name: Check the environment variables
+      ansible.builtin.assert:
+        that:
+          - (env_user | length > 0) == (env_password | length > 0)
+          - rotate_after_days is match('^[0-9]*$')
+          - disable_others in ['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']
+          - admin_name is match('^[A-Za-z0-9_.-]{1,16}$')
+          - monitor_name is match('^[A-Za-z0-9_.-]{1,16}$')
+          - admin_name != monitor_name
+          - "'root' not in [admin_name, monitor_name]"
+        fail_msg: >-
+          IDRAC_USERNAME and IDRAC_PASSWORD go together, either both set or both unset
+          IDRAC_ROTATE_AFTER_DAYS must be a number
+          IDRAC_DISABLE_OTHER_USERS must be either true or false
+          IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must be strings of up to 16 letters, digits, "_", "." or "-"
+          IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must be different
+          IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must not be "root"
+        quiet: true
+
+    - name: Check Vault with run_once before doing anything else
+      run_once: true
+      block:
+        - name: Check that Vault is reachable and the token works
+          community.hashi_vault.vault_list:
+            path: "{{ vault_mount }}/metadata" # "metadata" forces compatibility with Vault KV v2, please use a different path if needed
+          register: vault_check
+          ignore_errors: true
+
+        - name: Stop if Vault cannot be used
+          ansible.builtin.fail:
+            msg: >-
+              Cannot use Vault at {{ lookup('env', 'VAULT_ADDR') | default('(VAULT_ADDR is not set)', true) }}:
+              {{ vault_check.msg }} Check VAULT_ADDR, VAULT_TOKEN and that {{ vault_mount }}/ exists.
+          when: vault_check is failed
+
+    - name: Add the jumphost to the inventory
+      ansible.builtin.add_host:
+        name: idrac_jumphost
+        ansible_host: "{{ jumphost.split('@') | last }}"
+        #ansible_user: "{{ jumphost.split('@')[0] if '@' in jumphost else omit }}"
+        ansible_user: "{{ jumphost.split('@') | first if '@' in jumphost else omit }}"
+        ansible_connection: ssh
+        ansible_ssh_pipelining: true
+        ansible_python_interpreter: auto_silent
+      when: jumphost != ''
+
+    - name: Extract service tag from iDRAC if not in inventory
+      ansible.builtin.uri:
+        url: "{{ idrac_url }}/redfish/v1/"
+        validate_certs: false
+      delegate_to: "{{ via }}"
+      register: service_root
+      when: idrac_service_tag is not defined
+
+    - name: Verify service tag is valid, just in case
+      ansible.builtin.assert:
+        that: service_tag is match('^[A-Za-z0-9]{7}$') # only 7-char strings accepted, please change if needed
+        quiet: true
+
+    - name: Read the admin credentials from Vault
+      ansible.builtin.include_tasks: tasks/vault_read.yml
+      vars:
+        read_path: "{{ vault_prefix }}/{{ service_tag }}/{{ admin_name }}"
+
+    - name: Pick the credentials
+      ansible.builtin.set_fact:
+        admin_secret: "{{ vault_read }}"
+        auth_user: "{{ env_user if env_user else admin_name | default('') }}"
+        auth_password: "{{ env_password if env_user else vault_read.secret.password | default('') }}"
+      no_log: true
+
+    - name: Stop if we have no credentials
+      ansible.builtin.fail:
+        msg: >-
+          No credentials for {{ inventory_hostname }}. Set IDRAC_USERNAME and IDRAC_PASSWORD or store
+          them in Vault at {{ vault_mount }}/{{ vault_prefix }}/{{ service_tag }}/{{ admin_name }}.
+      when: auth_user == '' or auth_password == ''
+
+    - name: Log in to iDRAC
+      ansible.builtin.uri:
+        url: "{{ idrac_url }}{{ system_path }}"
+        url_username: "{{ auth_user }}"
+        url_password: "{{ auth_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: [200, 401, 403]
+      delegate_to: "{{ via }}"
+      register: login
+
+    - name: Stop if login failed
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }} refused the login for {{ auth_user }} (HTTP {{ login.status }})"
+      when: login.status != 200
+
+    - name: Determine if credential rotation is needed
+      ansible.builtin.set_fact:
+        is_factory_login: "{{ auth_user == 'root' and auth_password == 'calvin' }}"
+        days_since_rotation: >-
+          {{ ((now(utc=true) - admin_secret.created[:19] | to_datetime('%Y-%m-%dT%H:%M:%S')).total_seconds() / 86400)
+             if admin_secret.created | default('', true) else 99999 }}
+      no_log: true
+
+    - name: Skip server if nothing needs to be done
+      when: not (is_factory_login or rotate_after_days == '' or days_since_rotation | float >= rotate_after_days | int)
+      block:
+        - name: Rotation not needed
+          ansible.builtin.debug:
+            msg: "{{ inventory_hostname }} ({{ service_tag }}): rotated {{ days_since_rotation | float | round(1) }} days ago, nothing to do"
+        - name: Next server
+          ansible.builtin.meta: end_host
+
+    - name: Create or rotate the accounts, monitor first so admin can be changed last
+      ansible.builtin.include_tasks: tasks/account.yml
+      loop:
+        - {name: "{{ monitor_name }}", role: ReadOnly}
+        - {name: "{{ admin_name }}", role: Administrator}
+      loop_control:
+        loop_var: acct
+
+    - name: Disable all other accounts
+      ansible.builtin.include_tasks: tasks/disable_others.yml
+      when: disable_others in ['true', 'yes', '1', 'on']
+
+    - name: Done
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} ({{ service_tag }}): {{ admin_name }} and {{ monitor_name }} are set, passwords are in {{ vault_mount }}/{{ vault_prefix }}/{{ service_tag }}/"
