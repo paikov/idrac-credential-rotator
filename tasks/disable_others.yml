@@ -23,6 +23,12 @@
     validate_certs: false
     status_code: [200, 204]
   delegate_to: "{{ via }}"
-  loop: "{{ table.json.Members | selectattr('Id', 'in', range(2, 17) | map('string') | list) | selectattr('UserName', 'ne', '') | selectattr('Enabled') | rejectattr('UserName', 'in', [admin_name, monitor_name]) | list }}"
+  loop: >-
+    {{ table.json.Members
+       | selectattr('Id', 'in', range(2, 17) | map('string') | list)
+       | selectattr('UserName', 'ne', '')
+       | selectattr('Enabled')
+       | rejectattr('UserName', 'in', [admin_name, monitor_name])
+       | list }}
   loop_control:
     label: "{{ item.UserName }}"
