@@ -1,0 +1,104 @@
+- name: Read the account table
+  ansible.builtin.uri:
+    url: "{{ accounts_url }}?$expand=*($levels=1)"
+    url_username: "{{ auth_user }}"
+    url_password: "{{ auth_password }}"
+    force_basic_auth: true
+    validate_certs: false
+  delegate_to: "{{ via }}"
+  register: table
+
+- name: Find a slot, an existing account or the first free one
+  ansible.builtin.set_fact:
+    slot: >-
+      {{ (table.json.Members | selectattr('UserName', 'equalto', acct.name) | map(attribute='Id') | list
+          + table.json.Members | rejectattr('Id', 'equalto', '1') | selectattr('UserName', 'equalto', '')
+          | map(attribute='Id') | map('int') | sort | list) | first | default('') }}
+
+- name: Fail if there is no free slot
+  ansible.builtin.fail:
+    msg: No free account slot on {{ inventory_hostname }}
+  when: slot == ''
+
+- name: Read the current Vault record
+  ansible.builtin.include_tasks: vault_read.yml
+  vars:
+    read_path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
+
+- name: Generate the new password
+  ansible.builtin.set_fact:
+    password: "{{ 20 | idrac_password }}"
+    written_version: ""
+  no_log: true
+
+- name: Store in Vault, then change the iDRAC
+  no_log: true
+  block:
+    - name: Write to Vault
+      community.hashi_vault.vault_write:
+        path: "{{ vault_mount }}/data/{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
+        data:
+          data:
+            username: "{{ acct.name }}"
+            password: "{{ password }}"
+            role: "{{ acct.role }}"
+            service_tag: "{{ service_tag }}"
+      register: vault_put
+
+    - name: Remember the version we wrote
+      ansible.builtin.set_fact:
+        written_version: "{{ vault_put.data.data.version }}"
+
+    - name: Change the account on the iDRAC
+      ansible.builtin.uri:
+        url: "{{ accounts_url }}/{{ slot }}"
+        method: PATCH
+        url_username: "{{ auth_user }}"
+        url_password: "{{ auth_password }}"
+        force_basic_auth: true
+        body_format: json
+        body:
+          UserName: "{{ acct.name }}"
+          Password: "{{ password }}"
+          RoleId: "{{ acct.role }}"
+          Enabled: true
+        validate_certs: false
+        status_code: [200, 204]
+      delegate_to: "{{ via }}"
+      register: patch
+
+  rescue:
+    - name: Put the old record back in Vault
+      community.hashi_vault.vault_write:
+        path: "{{ vault_mount }}/data/{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
+        data:
+          data: "{{ vault_read.secret }}"
+      when: written_version != '' and vault_read.found
+
+    - name: Or remove what we wrote if there was no old record
+      community.hashi_vault.vault_kv2_delete:
+        engine_mount_point: "{{ vault_mount }}"
+        path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
+        versions: ["{{ written_version }}"]
+      when: written_version != '' and not vault_read.found
+
+    - name: Report the failure
+      ansible.builtin.fail:
+        msg: >-
+          Could not change {{ acct.name }} on {{ inventory_hostname }} (HTTP {{ patch.status | default('?') }}).
+          The iDRAC is unchanged and Vault has been put back.
+      no_log: false
+
+- name: Check the new password works
+  ansible.builtin.uri:
+    url: "{{ idrac_url }}{{ system_path }}"
+    url_username: "{{ acct.name }}"
+    url_password: "{{ password }}"
+    force_basic_auth: true
+    validate_certs: false
+  delegate_to: "{{ via }}"
+
+- name: Remember the password for the later steps
+  ansible.builtin.set_fact:
+    new_passwords: "{{ new_passwords | default({}) | combine({acct.name: password}) }}"
+  no_log: true

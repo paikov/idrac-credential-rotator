@@ -1,0 +1,28 @@
+---
+# Slots 2-16: disable everything that is not the admin or monitor account, using the newest credentials.
+- name: Read the account table
+  ansible.builtin.uri:
+    url: "{{ accounts_url }}?$expand=*($levels=1)"
+    url_username: "{{ admin_name }}"
+    url_password: "{{ new_passwords[admin_name] }}"
+    force_basic_auth: true
+    validate_certs: false
+  delegate_to: "{{ via }}"
+  register: table
+
+- name: Disable the other accounts
+  ansible.builtin.uri:
+    url: "{{ accounts_url }}/{{ item.Id }}"
+    method: PATCH
+    url_username: "{{ admin_name }}"
+    url_password: "{{ new_passwords[admin_name] }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      Enabled: false
+    validate_certs: false
+    status_code: [200, 204]
+  delegate_to: "{{ via }}"
+  loop: "{{ table.json.Members | selectattr('Id', 'in', range(2, 17) | map('string') | list) | selectattr('UserName', 'ne', '') | selectattr('Enabled') | rejectattr('UserName', 'in', [admin_name, monitor_name]) | list }}"
+  loop_control:
+    label: "{{ item.UserName }}"

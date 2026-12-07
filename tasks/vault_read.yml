@@ -1,0 +1,22 @@
+---
+# Reads read_path from Vault into vault_read: {found, secret, created}
+- name: Read {{ read_path }}
+  community.hashi_vault.vault_kv2_get:
+    engine_mount_point: "{{ vault_mount }}"
+    path: "{{ read_path }}"
+  register: vault_get
+  ignore_errors: true  # "not found" is expected for a new server; other errors are re-raised below
+  no_log: true
+
+- name: Stop on Vault errors other than "not found"
+  ansible.builtin.fail:
+    msg: "Reading {{ read_path }} from Vault failed: {{ vault_get.msg }}"
+  when: vault_get is failed and 'Invalid or missing path' not in vault_get.msg
+
+- name: Remember the result
+  ansible.builtin.set_fact:
+    vault_read:
+      found: "{{ vault_get is not failed }}"
+      secret: "{{ vault_get.secret | default({}) }}"
+      created: "{{ (vault_get.metadata | default({})).created_time | default('') }}"
+  no_log: true
