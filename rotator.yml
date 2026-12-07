@@ -54,7 +54,7 @@
           IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must not be "root"
         quiet: true
 
-    - name: Check Vault with run_once before doing anything else
+    - name: Check Vault with run_once before doing anything else # noqa: run-once[task]
       run_once: true
       block:
         - name: Check that Vault is reachable and the token works
@@ -74,7 +74,6 @@
       ansible.builtin.add_host:
         name: idrac_jumphost
         ansible_host: "{{ jumphost.split('@') | last }}"
-        #ansible_user: "{{ jumphost.split('@')[0] if '@' in jumphost else omit }}"
         ansible_user: "{{ jumphost.split('@') | first if '@' in jumphost else omit }}"
         ansible_connection: ssh
         ansible_ssh_pipelining: true
@@ -160,4 +159,6 @@
 
     - name: Done
       ansible.builtin.debug:
-        msg: "{{ inventory_hostname }} ({{ service_tag }}): {{ admin_name }} and {{ monitor_name }} are set, passwords are in {{ vault_mount }}/{{ vault_prefix }}/{{ service_tag }}/"
+        msg: >-
+          {{ inventory_hostname }} ({{ service_tag }}): {{ admin_name }} and {{ monitor_name }} are set,
+          passwords are in {{ vault_mount }}/{{ vault_prefix }}/{{ service_tag }}/
