@@ -22,13 +22,13 @@ Ansible playbook that sets up and rotates credentials on Dell iDRAC, and saves t
 
 ```
 ansible-galaxy collection install -r requirements.yml
-pip install hvac
-export VAULT_ADDR=...
-export VAULT_TOKEN=...
+pip install -r requirements.txt
+export VAULT_ADDR=https://vault.example.com
+export VAULT_TOKEN=$(cat ~/.vault-token)
 export VAULT_MOUNT=/ui/myorg/secrets
 # new server with factory settings
 ansible-playbook rotator.yml -i inventory/hosts.yml
-# existing server with non-factory-set admin user
+# existing server with custom admin user
 IDRAC_USERNAME=admin IDRAC_PASSWORD=mypass ansible-playbook rotator.yml -i inventory/hosts.yml
 # later runs, passwords from Vault, rotate if older than 90 days
 IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
