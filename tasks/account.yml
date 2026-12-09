@@ -1,3 +1,4 @@
+---
 - name: Read the account table
   ansible.builtin.uri:
     url: "{{ accounts_url }}?$expand=*($levels=1)"
