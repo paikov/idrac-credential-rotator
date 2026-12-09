@@ -26,14 +26,17 @@
   vars:
     read_path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
 
+# Silly workaround to generate a password that iDRAC will actually accept
 - name: Generate the new password
   ansible.builtin.set_fact:
-    password: >-
-      {{ lookup('ansible.builtin.password', '/dev/null length=17 chars=ascii_letters,digits')
-         ~ lookup('ansible.builtin.password', '/dev/null length=1 chars=ascii_uppercase')
-         ~ lookup('ansible.builtin.password', '/dev/null length=1 chars=ascii_lowercase')
-         ~ lookup('ansible.builtin.password', '/dev/null length=1 chars=digits') }}
+    password: "{{ lookup('ansible.builtin.password', '/dev/null length=20 chars=ascii_letters,digits') }}"
     written_version: ""
+  until:
+    - password is regex('[a-z]')
+    - password is regex('[A-Z]')
+    - password is regex('[0-9]')
+  retries: 10
+  delay: 0
   no_log: true
 
 - name: Store in Vault, then change the iDRAC
