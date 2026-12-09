@@ -27,7 +27,11 @@
 
 - name: Generate the new password
   ansible.builtin.set_fact:
-    password: "{{ 20 | idrac_password }}"
+    password: >-
+      {{ lookup('ansible.builtin.password', '/dev/null length=17 chars=ascii_letters,digits')
+         ~ lookup('ansible.builtin.password', '/dev/null length=1 chars=ascii_uppercase')
+         ~ lookup('ansible.builtin.password', '/dev/null length=1 chars=ascii_lowercase')
+         ~ lookup('ansible.builtin.password', '/dev/null length=1 chars=digits') }}
     written_version: ""
   no_log: true
 
