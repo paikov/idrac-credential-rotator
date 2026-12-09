@@ -10,7 +10,7 @@
 #   IDRAC_JUMPHOST                  connect to iDRAC via jumphost, configured either as "host" or "user@host" (connect directly if unset)
 #   VAULT_ADDR, VAULT_TOKEN         self explanatory
 #   VAULT_MOUNT                     set to your mount, such as "/ui/my_org/secrets"
-#   VAULT_PATH                      set to Vault base path to read/write secrets (default: "accounts/idrac")
+#   VAULT_PREFIX                    set to Vault base path to read/write secrets (default: "accounts/idrac")
 - name: Rotate iDRAC credentials
   hosts: idrac
   connection: local
