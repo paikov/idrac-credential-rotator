@@ -40,7 +40,7 @@ IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 ```
 
 ## Environment Variables
-| variable | required/optional | action |
+| variable | required/optional | function |
 |---|---|---|
 | `VAULT_ADDR` | required | HashiCorp Vault server URL (for example, `https://vault.example.com`) |
 | `VAULT_TOKEN` | required | Vault authentication token used to read and write secrets |
