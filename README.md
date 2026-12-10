@@ -44,7 +44,7 @@ IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 |---|---|---|
 | `VAULT_ADDR` | required | HashiCorp Vault server URL (for example, `https://vault.example.com`) |
 | `VAULT_TOKEN` | required | Vault authentication token used to read and write secrets |
-| `VAULT_MOUNT` | | required | HashiCorp Vault KV v2 secrets engine mount path (for example, `secret`) |
+| `VAULT_MOUNT` | required | HashiCorp Vault KV v2 secrets engine mount path (for example, `secret`) |
 | `VAULT_PREFIX` | optional | *(default `accounts/idrac`)*: Base path inside the KV v2 mount where iDRAC credentials are stored under `<service_tag>/<username>` |
 | `IDRAC_USERNAME` | optional | *(read from Vault if unset)*: Existing iDRAC username used for initial authentication. Must be paired with `IDRAC_PASSWORD` |
 | `IDRAC_PASSWORD` | optional | *(read from Vault if unset)*: Existing iDRAC password used for initial authentication. Must be paired with `IDRAC_USERNAME` |
