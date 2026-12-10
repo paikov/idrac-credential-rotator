@@ -1,22 +1,24 @@
 # idrac-credential-rotator
 
-Ansible playbook that sets up and rotates credentials on Dell iDRAC, and saves them to HashiCorp Vault.
+Ansible playbook that sets up and rotates credentials on Dell iDRACs via Redfish and stores them in HashiCorp Vault (KV v2).
 
 ## Features
 
-- Uses existing credentials from:
-  factory defaults `root`/`calvin` or
-  environment variables `IDRAC_USERNAME` / `IDRAC_PASSWORD` or
-  credentials in Vault, saved manually or by a previous playbook run.
-- Sets up an Administrator account (default: `admin`) and a ReadOnly account (default: `monitor`).
-- Generates a random 20-char password for each user on each server (the max password length for Dells of all generations). 
-  The new password is written to Vault before it is set on the iDRAC, and the playbook checks that it
-  can log in with it after it is set on iDRAC. If setting it fails, the Vault change is automatically rolled back.
-  New credentials are saved in Vault, under `<service tag>/<username>`. The service tag is retrieved automatically.
-- Disables all previously existing users by default, configurable with environment variable `IDRAC_DISABLE_OTHER_USERS`.
-- Rotates previously generated passwords after specified number of days, configurable with `IDRAC_ROTATE_AFTER_DAYS`.
-- Connects to iDRAC either directly or through an SSH-accessible jumphost, configurable with `IDRAC_JUMPHOST`.
-- Doesn't require or use the `racadm` / `idracadm7` binaries, all iDRAC commands are sent out via API calls.
+- Authenticates using credentials from Vault (saved manually or by a previous run), `IDRAC_USERNAME` / `IDRAC_PASSWORD` environment variables, or factory defaults (`root` / `calvin` when stored in Vault or passed via environment variables).
+- Creates or rotates an `Administrator` account (default: `admin`) and a `ReadOnly` account (default: `monitor`).
+- Generates a random 20-character alphanumeric password per account and server (the maximum password length supported across all Dell iDRAC generations).
+- Writes new credentials to Vault **before** applying them to the iDRAC, verifies login with the new password, and automatically rolls back the Vault entry if the iDRAC update fails.
+- Retrieves each server's Dell Service Tag automatically via Redfish and stores credentials at `<VAULT_MOUNT>/<VAULT_PREFIX>/<service_tag>/<username>`.
+- Disables all other active user accounts by default (configurable via `IDRAC_DISABLE_OTHER_USERS`).
+- Rotates credentials on a configurable age threshold (`IDRAC_ROTATE_AFTER_DAYS`), or immediately if unset, missing from Vault, or still using `root` / `calvin`.
+- Connects directly to iDRACs or proxies Redfish requests over SSH through a jumphost (`IDRAC_JUMPHOST`), without requiring `racadm` or `idracadm7`.
+
+## Prerequisites
+
+- Ansible Core with the `community.hashi_vault` collection (`requirements.yml`)
+- Python dependencies including `hvac` (`requirements.txt`)
+- HashiCorp Vault KV v2 secrets engine with a token permitted to read/list `metadata` and read/write/delete `data` under `<VAULT_MOUNT>/<VAULT_PREFIX>/*`
+- Network reachability to iDRAC TCP/443 from either the Ansible control node or the configured SSH jumphost
 
 ## Usage
 
@@ -25,22 +27,27 @@ ansible-galaxy collection install -r requirements.yml
 pip install -r requirements.txt
 export VAULT_ADDR=https://vault.example.com
 export VAULT_TOKEN=$(cat ~/.vault-token)
-export VAULT_MOUNT=/ui/myorg/secrets
-# new server with factory settings
+export VAULT_MOUNT=secret
+
+# new servers using factory credentials
 ansible-playbook rotator.yml -i inventory/hosts.yml
-# existing server with custom admin user
+
+# migrate servers with an existing custom admin account
 IDRAC_USERNAME=admin IDRAC_PASSWORD=mypass ansible-playbook rotator.yml -i inventory/hosts.yml
-# later runs, passwords from Vault, rotate if older than 90 days
+
+# scheduled rotation: read existing admin credentials from Vault and rotate if older than 90 days
 IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 ```
 
-## Jumphost
-
-If the iDRACs are only reachable from a jumphost, set `IDRAC_JUMPHOST` to `host` or `user@host`:
-
-```
-IDRAC_JUMPHOST=admin@jumphost.example.com ansible-playbook rotator.yml -i inventory/hosts.yml
-```
-
-All the calls to the iDRACs then run on the jumphost over SSH, while calls to Vault are still made
-from the host running Ansible. If the variable isn't set, the iDRACs are contacted directly.
+## Environment Variables
+- `VAULT_ADDR` *(required)*: HashiCorp Vault server URL (for example, `https://vault.example.com`).
+- `VAULT_TOKEN` *(required)*: Vault authentication token used to read and write secrets.
+- `VAULT_MOUNT` *(required)*: HashiCorp Vault KV v2 secrets engine mount path (for example, `secret`).
+- `VAULT_PREFIX` *(default: `accounts/idrac`)*: Base path inside the KV v2 mount where iDRAC credentials are stored under `<service_tag>/<username>`.
+- `IDRAC_USERNAME` *(optional; read from Vault if unset)*: Existing iDRAC username used for initial authentication. Must be paired with `IDRAC_PASSWORD`.
+- `IDRAC_PASSWORD` *(optional; read from Vault if unset)*: Existing iDRAC password used for initial authentication. Must be paired with `IDRAC_USERNAME`.
+- `IDRAC_ROTATE_AFTER_DAYS` *(optional; rotates immediately if unset)*: Minimum age in days of the current Vault admin secret before rotating credentials.
+- `IDRAC_ADMIN_USERNAME` *(default: `admin`)*: Username for the `Administrator` account, cannot be `root`).
+- `IDRAC_MONITOR_USERNAME` *(default: `monitor`)*: Username for the `ReadOnly` account, cannot be `root`).
+- `IDRAC_DISABLE_OTHER_USERS` *(default: `true`)*: Disables active iDRAC user accounts other than the configured admin and monitor users.
+- `IDRAC_JUMPHOST` *(optional; connects directly if unset)*: SSH jumphost (`host` or `user@host`) used to reach iDRAC Redfish endpoints.
