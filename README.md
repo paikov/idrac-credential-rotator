@@ -40,14 +40,16 @@ IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 ```
 
 ## Environment Variables
-- `VAULT_ADDR` *(required)*: HashiCorp Vault server URL (for example, `https://vault.example.com`).
-- `VAULT_TOKEN` *(required)*: Vault authentication token used to read and write secrets.
-- `VAULT_MOUNT` *(required)*: HashiCorp Vault KV v2 secrets engine mount path (for example, `secret`).
-- `VAULT_PREFIX` *(default: `accounts/idrac`)*: Base path inside the KV v2 mount where iDRAC credentials are stored under `<service_tag>/<username>`.
-- `IDRAC_USERNAME` *(optional; read from Vault if unset)*: Existing iDRAC username used for initial authentication. Must be paired with `IDRAC_PASSWORD`.
-- `IDRAC_PASSWORD` *(optional; read from Vault if unset)*: Existing iDRAC password used for initial authentication. Must be paired with `IDRAC_USERNAME`.
-- `IDRAC_ROTATE_AFTER_DAYS` *(optional; rotates immediately if unset)*: Minimum age in days of the current Vault admin secret before rotating credentials.
-- `IDRAC_ADMIN_USERNAME` *(default: `admin`)*: Username for the `Administrator` account, cannot be `root`).
-- `IDRAC_MONITOR_USERNAME` *(default: `monitor`)*: Username for the `ReadOnly` account, cannot be `root`).
-- `IDRAC_DISABLE_OTHER_USERS` *(default: `true`)*: Disables active iDRAC user accounts other than the configured admin and monitor users.
-- `IDRAC_JUMPHOST` *(optional; connects directly if unset)*: SSH jumphost (`host` or `user@host`) used to reach iDRAC Redfish endpoints.
+| variable | required/optional | action |
+|---|---|---|
+| `VAULT_ADDR` | required | HashiCorp Vault server URL (for example, `https://vault.example.com`) |
+| `VAULT_TOKEN` | required | Vault authentication token used to read and write secrets |
+| `VAULT_MOUNT` | | required | HashiCorp Vault KV v2 secrets engine mount path (for example, `secret`) |
+| `VAULT_PREFIX` | optional | *(default `accounts/idrac`)*: Base path inside the KV v2 mount where iDRAC credentials are stored under `<service_tag>/<username>` |
+| `IDRAC_USERNAME` | optional | *(read from Vault if unset)*: Existing iDRAC username used for initial authentication. Must be paired with `IDRAC_PASSWORD` |
+| `IDRAC_PASSWORD` | optional | *(read from Vault if unset)*: Existing iDRAC password used for initial authentication. Must be paired with `IDRAC_USERNAME` |
+| `IDRAC_ROTATE_AFTER_DAYS` | optional | *(rotates immediately if unset)*: Minimum age in days of the current Vault admin secret before rotating credentials |
+| `IDRAC_ADMIN_USERNAME` | optional | *(default: `admin`)*: Username for the `Administrator` account, cannot be `root`) |
+| `IDRAC_MONITOR_USERNAME` | optional | *(default: `monitor`)*: Username for the `ReadOnly` account, cannot be `root`) |
+| `IDRAC_DISABLE_OTHER_USERS` | optional | *(default: `true`)*: Disables active iDRAC user accounts other than the configured admin and monitor users |
+| `IDRAC_JUMPHOST` | optional | *(connects directly if unset)*: SSH jumphost (`host` or `user@host`) used to reach iDRAC Redfish endpoints |
