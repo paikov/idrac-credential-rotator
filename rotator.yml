@@ -28,6 +28,7 @@
     env_password: "{{ lookup('env', 'IDRAC_PASSWORD') }}"
     admin_name: "{{ lookup('env', 'IDRAC_ADMIN_USERNAME') | default('admin', true) }}"
     monitor_name: "{{ lookup('env', 'IDRAC_MONITOR_USERNAME') | default('monitor', true) }}"
+    idrac_create_monitor_user: "{{ lookup('env', 'IDRAC_CREATE_MONITOR_USER') | lower | default('true', true) }}"
     rotate_after_days: "{{ lookup('env', 'IDRAC_ROTATE_AFTER_DAYS') }}"
     disable_others: "{{ lookup('env', 'IDRAC_DISABLE_OTHER_USERS') | lower | default('true', true) }}"
     service_tag: "{{ idrac_service_tag | default(service_root.json.Oem.Dell.ServiceTag) }}"
@@ -35,12 +36,13 @@
     jumphost: "{{ lookup('env', 'IDRAC_JUMPHOST') }}"
     via: "{{ 'idrac_jumphost' if jumphost != '' else inventory_hostname }}"
   tasks:
-    - name: Check the environment variables
+    - name: Fail fast if environment variables are invalid
       ansible.builtin.assert:
         that:
           - (env_user | length > 0) == (env_password | length > 0)
           - rotate_after_days is match('^[0-9]*$')
           - disable_others in ['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']
+          - idrac_create_monitor_user in ['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']
           - admin_name is match('^[A-Za-z0-9_.-]{1,16}$')
           - monitor_name is match('^[A-Za-z0-9_.-]{1,16}$')
           - admin_name != monitor_name
@@ -49,12 +51,13 @@
           IDRAC_USERNAME and IDRAC_PASSWORD go together, either both set or both unset
           IDRAC_ROTATE_AFTER_DAYS must be a number
           IDRAC_DISABLE_OTHER_USERS must be either true or false
+          IDRAC_CREATE_MONITOR_USER must be either true or false
           IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must be strings of up to 16 letters, digits, "_", "." or "-"
           IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must be different
           IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must not be "root"
         quiet: true
 
-    - name: Check Vault with run_once before doing anything else # noqa: run-once[task]
+    - name: Fail fast if Vault is not accessible # noqa: run-once[task]
       run_once: true
       block:
         - name: Check that Vault is reachable and the token works
@@ -88,7 +91,7 @@
       register: service_root
       when: idrac_service_tag is not defined
 
-    - name: Verify service tag is valid, just in case
+    - name: Verify that service tag is valid, just in case
       ansible.builtin.assert:
         that: service_tag is match('^[A-Za-z0-9]{7}$') # only 7-char strings accepted, please change if needed
         quiet: true
@@ -105,7 +108,7 @@
         auth_password: "{{ env_password if env_user else vault_read.secret.password | default('') }}"
       no_log: true
 
-    - name: Stop if we have no credentials
+    - name: Fail if we have no credentials
       ansible.builtin.fail:
         msg: >-
           No credentials for {{ inventory_hostname }}. Set IDRAC_USERNAME and IDRAC_PASSWORD or store
@@ -123,7 +126,7 @@
       delegate_to: "{{ via }}"
       register: login
 
-    - name: Stop if login failed
+    - name: Fail if login failed
       ansible.builtin.fail:
         msg: "{{ inventory_hostname }} refused the login for {{ auth_user }} (HTTP {{ login.status }})"
       when: login.status != 200
@@ -147,9 +150,10 @@
 
     - name: Create or rotate the accounts, monitor first so admin can be changed last
       ansible.builtin.include_tasks: tasks/account.yml
-      loop:
-        - {name: "{{ monitor_name }}", role: ReadOnly}
-        - {name: "{{ admin_name }}", role: Administrator}
+      loop: >-
+        {{ ([{'name': monitor_name, 'role': 'ReadOnly'}]
+            if idrac_create_monitor_user in ['true', 'yes', '1', 'on'] else [])
+           + [{'name': admin_name, 'role': 'Administrator'}] }}
       loop_control:
         loop_var: acct
 
@@ -160,5 +164,7 @@
     - name: Done
       ansible.builtin.debug:
         msg: >-
-          {{ inventory_hostname }} ({{ service_tag }}): {{ admin_name }} and {{ monitor_name }} are set,
+          {{ inventory_hostname }} ({{ service_tag }}):
+          {{ admin_name }}{{ ' and ' ~ monitor_name if idrac_create_monitor_user in ['true', 'yes', '1', 'on'] else '' }}
+          {{ ' are' if idrac_create_monitor_user in ['true', 'yes', '1', 'on'] else ' is' }} set,
           passwords are in {{ vault_mount }}/{{ vault_prefix }}/{{ service_tag }}/

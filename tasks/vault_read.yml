@@ -1,5 +1,5 @@
 ---
-# Reads read_path from Vault into vault_read: {found, secret, created}
+# Reads read_path from Vault into vault_read: found, secret, created
 - name: Read {{ read_path }}
   community.hashi_vault.vault_kv2_get:
     engine_mount_point: "{{ vault_mount }}"

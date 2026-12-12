@@ -26,7 +26,7 @@
   vars:
     read_path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
 
-# Silly workaround to generate a password that iDRAC will actually accept
+# Silly workaround to keep trying to generate a password, until hitting one that iDRAC will actually accept
 - name: Generate the new password
   ansible.builtin.set_fact:
     password: "{{ lookup('ansible.builtin.password', '/dev/null length=20 chars=ascii_letters,digits') }}"
@@ -97,7 +97,7 @@
           The iDRAC is unchanged and Vault has been put back.
       no_log: false
 
-- name: Check the new password works
+- name: Verify that the new password works
   ansible.builtin.uri:
     url: "{{ idrac_url }}{{ system_path }}"
     url_username: "{{ acct.name }}"

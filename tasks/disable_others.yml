@@ -1,5 +1,5 @@
 ---
-# Slots 2-16: disable everything that is not the admin or monitor account, using the newest credentials.
+# Slots 2-16: Disable everything that is not an allowed account, using the newest credentials.
 - name: Read the account table
   ansible.builtin.uri:
     url: "{{ accounts_url }}?$expand=*($levels=1)"
@@ -10,7 +10,7 @@
   delegate_to: "{{ via }}"
   register: table
 
-- name: Disable the other accounts
+- name: Disable all other accounts
   ansible.builtin.uri:
     url: "{{ accounts_url }}/{{ item.Id }}"
     method: PATCH
@@ -23,12 +23,16 @@
     validate_certs: false
     status_code: [200, 204]
   delegate_to: "{{ via }}"
+  vars:
+    allowed_users: >-
+      {{ [admin_name]
+         + ([monitor_name] if idrac_create_monitor_user in ['true', 'yes', '1', 'on'] else []) }}
   loop: >-
     {{ table.json.Members
        | selectattr('Id', 'in', range(2, 17) | map('string') | list)
        | selectattr('UserName', 'ne', '')
        | selectattr('Enabled')
-       | rejectattr('UserName', 'in', [admin_name, monitor_name])
+       | rejectattr('UserName', 'in', allowed_users)
        | list }}
   loop_control:
     label: "{{ item.UserName }}"
