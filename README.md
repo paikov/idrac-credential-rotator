@@ -4,13 +4,13 @@ Ansible playbook that sets up and rotates credentials on Dell iDRACs via Redfish
 
 ## Features
 
-- Authenticates using credentials from Vault (saved manually or by a previous run), `IDRAC_USERNAME` / `IDRAC_PASSWORD` environment variables, or factory defaults (`root` / `calvin` when stored in Vault or passed via environment variables).
-- Creates or rotates an `Administrator` account (default: `admin`) and a `ReadOnly` account (default: `monitor`).
+- Authenticates using credentials from Vault (saved manually or by a previous run), `IDRAC_USERNAME` / `IDRAC_PASSWORD` environment variables, or factory defaults (`root` / `calvin`).
+- Creates or rotates an `Administrator` account (default: `admin`) and, optionally, a `ReadOnly` account (default: `monitor`).
 - Generates a random 20-character alphanumeric password per account and server (the maximum password length supported across all Dell iDRAC generations).
 - Writes new credentials to Vault **before** applying them to the iDRAC, verifies login with the new password, and automatically rolls back the Vault entry if the iDRAC update fails.
 - Retrieves each server's Dell Service Tag automatically via Redfish and stores credentials at `<VAULT_MOUNT>/<VAULT_PREFIX>/<service_tag>/<username>`.
 - Disables all other active user accounts by default (configurable via `IDRAC_DISABLE_OTHER_USERS`).
-- Rotates credentials on a configurable age threshold (`IDRAC_ROTATE_AFTER_DAYS`), or immediately if unset, missing from Vault, or still using `root` / `calvin`.
+- Rotates credentials on a configurable age threshold (`IDRAC_ROTATE_AFTER_DAYS`), or immediately (if unset, missing from Vault, or still using `root` / `calvin`).
 - Connects directly to iDRACs or proxies Redfish requests over SSH through a jumphost (`IDRAC_JUMPHOST`), without requiring `racadm` or `idracadm7`.
 
 ## Prerequisites
@@ -18,7 +18,7 @@ Ansible playbook that sets up and rotates credentials on Dell iDRACs via Redfish
 - Ansible Core with the `community.hashi_vault` collection (`requirements.yml`)
 - Python dependencies including `hvac` (`requirements.txt`)
 - HashiCorp Vault KV v2 secrets engine with a token permitted to read/list `metadata` and read/write/delete `data` under `<VAULT_MOUNT>/<VAULT_PREFIX>/*`
-- Network reachability to iDRAC TCP/443 from either the Ansible control node or the configured SSH jumphost
+- Network reachability to iDRAC's Redfish API (TCP/443 by default, configurable in inventory) from either the Ansible control node or the configured SSH jumphost
 
 ## Usage
 
