@@ -97,20 +97,26 @@ def run_rotation(
     *,
     username="root",
     password="calvin",
+    admin_username=None,
+    monitor_username=None,
     create_monitor="true",
     disable_others="true",
     rotate_after_days="",
 ):
-    env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": username,
-            "IDRAC_PASSWORD": password,
-            "IDRAC_CREATE_MONITOR_USER": create_monitor,
-            "IDRAC_DISABLE_OTHER_USERS": disable_others,
-            "IDRAC_ROTATE_AFTER_DAYS": rotate_after_days,
-        }
-    )
+    overrides = {
+        "VAULT_PREFIX": run_prefix,
+        "IDRAC_USERNAME": username,
+        "IDRAC_PASSWORD": password,
+        "IDRAC_CREATE_MONITOR_USER": create_monitor,
+        "IDRAC_DISABLE_OTHER_USERS": disable_others,
+        "IDRAC_ROTATE_AFTER_DAYS": rotate_after_days,
+    }
+    if admin_username is not None:
+        overrides["IDRAC_ADMIN_USERNAME"] = admin_username
+    if monitor_username is not None:
+        overrides["IDRAC_MONITOR_USERNAME"] = monitor_username
+
+    env = build_env(overrides)
     return run_playbook(inventory_file, env)
 
 
@@ -257,3 +263,97 @@ def test_rotation_skipped_when_within_rotate_after_days_180(tmp_path, fake_idrac
 
     assert second_admin["password"] == first_admin["password"]
     assert second_monitor["password"] == first_monitor["password"]
+
+
+def test_disable_others_false_keeps_root_calvin_usable(tmp_path, fake_idrac):
+    inventory_file = write_inventory(tmp_path, fake_idrac["port"])
+    run_prefix = make_run_prefix("disable_others_false")
+
+    first_run = run_rotation(inventory_file, run_prefix, disable_others="false")
+    assert first_run.returncode == 0, first_run.stdout + first_run.stderr
+
+    second_run = run_rotation(
+        inventory_file,
+        run_prefix,
+        username="root",
+        password="calvin",
+        disable_others="false",
+    )
+    assert second_run.returncode == 0, second_run.stdout + second_run.stderr
+
+
+def test_custom_admin_and_monitor_usernames(tmp_path, fake_idrac):
+    inventory_file = write_inventory(tmp_path, fake_idrac["port"])
+    run_prefix = make_run_prefix("custom_usernames")
+
+    result = run_rotation(
+        inventory_file,
+        run_prefix,
+        admin_username="svc_adm",
+        monitor_username="svc_mon",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    admin_data = read_vault_secret_data(secret_path(run_prefix, "svc_adm"))
+    monitor_data = read_vault_secret_data(secret_path(run_prefix, "svc_mon"))
+
+    assert admin_data["username"] == "svc_adm"
+    assert monitor_data["username"] == "svc_mon"
+
+
+def test_rotate_after_days_zero_rotates_immediately(tmp_path, fake_idrac):
+    inventory_file = write_inventory(tmp_path, fake_idrac["port"])
+    run_prefix = make_run_prefix("rotate_after_0_days")
+
+    first_run = run_rotation(inventory_file, run_prefix, rotate_after_days="0")
+    assert first_run.returncode == 0, first_run.stdout + first_run.stderr
+
+    first_admin = read_vault_secret_data(secret_path(run_prefix, "admin"))
+    first_monitor = read_vault_secret_data(secret_path(run_prefix, "monitor"))
+
+    second_run = run_rotation(
+        inventory_file,
+        run_prefix,
+        username="",
+        password="",
+        rotate_after_days="0",
+    )
+    assert second_run.returncode == 0, second_run.stdout + second_run.stderr
+
+    second_admin = read_vault_secret_data(secret_path(run_prefix, "admin"))
+    second_monitor = read_vault_secret_data(secret_path(run_prefix, "monitor"))
+
+    assert second_admin["password"] != first_admin["password"]
+    assert second_monitor["password"] != first_monitor["password"]
+
+
+def test_fails_fast_on_mismatched_idrac_credentials(tmp_path, fake_idrac):
+    inventory_file = write_inventory(tmp_path, fake_idrac["port"])
+    run_prefix = make_run_prefix("mismatched_creds")
+
+    result = run_rotation(
+        inventory_file,
+        run_prefix,
+        username="root",
+        password="",
+    )
+    assert result.returncode != 0
+
+
+def test_fails_fast_when_vault_token_is_invalid(tmp_path, fake_idrac):
+    inventory_file = write_inventory(tmp_path, fake_idrac["port"])
+    run_prefix = make_run_prefix("invalid_vault_token")
+
+    env = build_env(
+        {
+            "VAULT_PREFIX": run_prefix,
+            "VAULT_TOKEN": "invalid-token",
+            "IDRAC_USERNAME": "root",
+            "IDRAC_PASSWORD": "calvin",
+            "IDRAC_CREATE_MONITOR_USER": "true",
+            "IDRAC_DISABLE_OTHER_USERS": "true",
+            "IDRAC_ROTATE_AFTER_DAYS": "",
+        }
+    )
+    result = run_playbook(inventory_file, env)
+    assert result.returncode != 0
