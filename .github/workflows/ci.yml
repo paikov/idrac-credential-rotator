@@ -30,7 +30,7 @@ jobs:
       FAKE_IDRAC_PIP_SPEC: "fake-idrac @ git+https://github.com/paikov/fake-idrac.git@main"
       VAULT_ADDR: http://127.0.0.1:8200
       VAULT_TOKEN: root-ci-token
-      VAULT_MOUNT: /ui/my_org/secrets
+      VAULT_MOUNT: ui/my_org/secrets
       VAULT_PREFIX: accounts/idrac
 
     steps:
@@ -62,7 +62,7 @@ jobs:
 
           MOUNT_PATH="${VAULT_MOUNT#/}"
           docker exec -e VAULT_ADDR="http://127.0.0.1:8200" -e VAULT_TOKEN="${VAULT_TOKEN}" \
-            vault-ci vault secrets enable -path="${MOUNT_PATH}" -version=2 kv
+            vault-ci vault secrets enable -path="${VAULT_MOUNT}" -version=2 kv
 
       - name: Run E2E rotation tests
         run: pytest -v tests/test_rotator.py

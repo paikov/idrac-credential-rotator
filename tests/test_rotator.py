@@ -100,7 +100,7 @@ def test_rotator_e2e(tmp_path, fake_idrac, create_monitor, disable_others, expec
     )
     assert playbook_result.returncode == 0
 
-    mount_path = os.environ["VAULT_MOUNT"].lstrip("/")
+    mount_path = os.environ["VAULT_MOUNT"].strip("/")
     prefix = os.environ["VAULT_PREFIX"]
 
     admin_secret_path = f"{mount_path}/{prefix}/ABC1234/admin"
