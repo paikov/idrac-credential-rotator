@@ -149,27 +149,20 @@ def fake_idrac():
             process.wait()
 
 
-@pytest.mark.parametrize(
-    "case_slug, create_monitor, disable_others, expect_monitor",
-    [
-        ("monitor_on", "true", "true", True),
-        ("monitor_off", "false", "true", False),
-    ],
-)
-def test_rotator_e2e(tmp_path, fake_idrac, case_slug, create_monitor, disable_others, expect_monitor):
+def test_rotation_without_monitor_user(tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
-    run_prefix = make_run_prefix(case_slug)
+    run_prefix = make_run_prefix("monitor_off")
 
     result = run_rotation(
         inventory_file,
         run_prefix,
-        create_monitor=create_monitor,
-        disable_others=disable_others,
+        create_monitor="false",
+        disable_others="true",
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
     assert vault_secret_exists(secret_path(run_prefix, "admin"))
-    assert vault_secret_exists(secret_path(run_prefix, "monitor")) is expect_monitor
+    assert not vault_secret_exists(secret_path(run_prefix, "monitor"))
 
 
 def test_initial_rotation_creates_admin_and_monitor_with_random_passwords(tmp_path, fake_idrac):
