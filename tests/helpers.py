@@ -1,0 +1,142 @@
+import json
+import os
+import socket
+import subprocess
+
+SERVICE_TAG = "ABC1234"  # the service tag reported by fake-idrac
+TIMEOUT_SECONDS = 300
+
+
+def find_free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def run_vault_command(vault_args):
+    command = [
+        "docker", "exec",
+        "-e", "VAULT_ADDR=" + os.environ["VAULT_ADDR"],
+        "-e", "VAULT_TOKEN=" + os.environ["VAULT_TOKEN"],
+        "vault-ci", "vault",
+    ]
+    command.extend(vault_args)
+    return subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
+
+
+def vault_secret_exists(secret_path):
+    result = run_vault_command(["kv", "get", secret_path])
+    return result.returncode == 0
+
+
+def read_vault_secret_data(secret_path):
+    result = run_vault_command(["kv", "get", "-format=json", secret_path])
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    return payload["data"]["data"]
+
+
+def make_run_prefix(case_slug):
+    base_prefix = os.environ["VAULT_PREFIX"].strip("/")
+    return base_prefix + "/" + case_slug
+
+
+def secret_path(run_prefix, account_name):
+    mount_path = os.environ["VAULT_MOUNT"].strip("/")
+    return mount_path + "/" + run_prefix + "/" + SERVICE_TAG + "/" + account_name
+
+
+def read_both(run_prefix, admin_name="admin", monitor_name="monitor"):
+    admin = read_vault_secret_data(secret_path(run_prefix, admin_name))
+    monitor = read_vault_secret_data(secret_path(run_prefix, monitor_name))
+    return admin, monitor
+
+
+def write_inventory(tmp_path, port):
+    inventory_file = tmp_path / "inventory.ini"
+    text = "[idrac]\n"
+    text = text + "idrac-sim-01 ansible_host=127.0.0.1 idrac_port=" + str(port) + " idrac_scheme=https\n"
+    inventory_file.write_text(text, encoding="utf-8")
+    return inventory_file
+
+
+def build_env(overrides):
+    env = os.environ.copy()
+    for key in overrides:
+        value = overrides[key]
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
+    return env
+
+
+def run_playbook(inventory_file, env):
+    return subprocess.run(
+        ["ansible-playbook", "-i", str(inventory_file), "rotator.yml"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=TIMEOUT_SECONDS,
+    )
+
+
+def run_rotation(
+    inventory_file,
+    run_prefix,
+    username="root",
+    password="calvin",
+    admin_username=None,
+    monitor_username=None,
+    disable_others="true",
+    rotate_after_days="",
+    vault_addr=None,
+    vault_token=None,
+):
+    overrides = {
+        "VAULT_PREFIX": run_prefix,
+        "IDRAC_USERNAME": username,
+        "IDRAC_PASSWORD": password,
+        "IDRAC_ADMIN_USERNAME": admin_username,
+        "IDRAC_MONITOR_USERNAME": monitor_username,
+        "IDRAC_DISABLE_OTHER_USERS": disable_others,
+        "IDRAC_ROTATE_AFTER_DAYS": rotate_after_days,
+    }
+    if vault_addr is not None:
+        overrides["VAULT_ADDR"] = vault_addr
+    if vault_token is not None:
+        overrides["VAULT_TOKEN"] = vault_token
+    return run_playbook(inventory_file, build_env(overrides))
+
+
+def output_of(result):
+    return result.stdout + result.stderr
+
+
+def assert_ok(result):
+    assert result.returncode == 0, output_of(result)
+
+
+def assert_failed(result, expected_text):
+    assert result.returncode != 0, output_of(result)
+    assert expected_text in output_of(result), output_of(result)
+
+
+def assert_good_password(password):
+    assert len(password) == 20
+    has_upper = False
+    has_lower = False
+    has_digit = False
+    for character in password:
+        if character.isupper():
+            has_upper = True
+        if character.islower():
+            has_lower = True
+        if character.isdigit():
+            has_digit = True
+    assert has_upper
+    assert has_lower
+    assert has_digit
