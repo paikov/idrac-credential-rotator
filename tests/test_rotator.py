@@ -71,15 +71,14 @@ def fake_idrac():
             process.kill()
             process.wait()
 
-
 @pytest.mark.parametrize(
-    "create_monitor, disable_others, expect_monitor",
+    "case_slug, create_monitor, disable_others, expect_monitor",
     [
-        ("true", "true", True),
-        ("false", "true", False),
+        ("monitor_on", "true", "true", True),
+        ("monitor_off", "false", "true", False),
     ],
 )
-def test_rotator_e2e(tmp_path, fake_idrac, create_monitor, disable_others, expect_monitor):
+def test_rotator_e2e(tmp_path, fake_idrac, case_slug, create_monitor, disable_others, expect_monitor):
     inventory_file = tmp_path / "inventory.ini"
     inventory_content = (
         "[idrac]\n"
@@ -87,7 +86,11 @@ def test_rotator_e2e(tmp_path, fake_idrac, create_monitor, disable_others, expec
     )
     inventory_file.write_text(inventory_content, encoding="utf-8")
 
+    base_prefix = os.environ["VAULT_PREFIX"].strip("/")
+    run_prefix = f"{base_prefix}/{case_slug}"
+
     env = os.environ.copy()
+    env["VAULT_PREFIX"] = run_prefix
     env["IDRAC_USERNAME"] = "root"
     env["IDRAC_PASSWORD"] = "calvin"
     env["IDRAC_CREATE_MONITOR_USER"] = create_monitor
@@ -96,20 +99,18 @@ def test_rotator_e2e(tmp_path, fake_idrac, create_monitor, disable_others, expec
     playbook_result = subprocess.run(
         ["ansible-playbook", "-i", str(inventory_file), "rotator.yml"],
         env=env,
+        capture_output=True,
+        text=True,
         check=False,
     )
-    assert playbook_result.returncode == 0
+    assert playbook_result.returncode == 0, playbook_result.stdout + playbook_result.stderr
 
     mount_path = os.environ["VAULT_MOUNT"].strip("/")
-    prefix = os.environ["VAULT_PREFIX"]
 
-    admin_secret_path = f"{mount_path}/{prefix}/ABC1234/admin"
-    admin_result = run_vault_kv_get(admin_secret_path)
+    admin_result = run_vault_kv_get(f"{mount_path}/{run_prefix}/ABC1234/admin")
     assert admin_result.returncode == 0
 
-    monitor_secret_path = f"{mount_path}/{prefix}/ABC1234/monitor"
-    monitor_result = run_vault_kv_get(monitor_secret_path)
-
+    monitor_result = run_vault_kv_get(f"{mount_path}/{run_prefix}/ABC1234/monitor")
     if expect_monitor:
         assert monitor_result.returncode == 0
     else:
