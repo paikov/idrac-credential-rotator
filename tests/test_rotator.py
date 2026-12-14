@@ -49,6 +49,10 @@ def run_vault_kv_get(secret_path):
     return run_vault_command(["kv", "get", secret_path])
 
 
+def vault_secret_exists(secret_path):
+    return run_vault_kv_get(secret_path).returncode == 0
+
+
 def read_vault_secret_data(secret_path):
     result = run_vault_command(["kv", "get", "-format=json", secret_path])
     assert result.returncode == 0, result.stdout + result.stderr
@@ -87,9 +91,37 @@ def run_playbook(inventory_file, env):
     )
 
 
+def run_rotation(
+    inventory_file,
+    run_prefix,
+    *,
+    username="root",
+    password="calvin",
+    create_monitor="true",
+    disable_others="true",
+    rotate_after_days="",
+):
+    env = build_env(
+        {
+            "VAULT_PREFIX": run_prefix,
+            "IDRAC_USERNAME": username,
+            "IDRAC_PASSWORD": password,
+            "IDRAC_CREATE_MONITOR_USER": create_monitor,
+            "IDRAC_DISABLE_OTHER_USERS": disable_others,
+            "IDRAC_ROTATE_AFTER_DAYS": rotate_after_days,
+        }
+    )
+    return run_playbook(inventory_file, env)
+
+
 def make_run_prefix(case_slug):
     base_prefix = os.environ["VAULT_PREFIX"].strip("/")
     return f"{base_prefix}/{case_slug}"
+
+
+def secret_path(run_prefix, account_name):
+    mount_path = os.environ["VAULT_MOUNT"].strip("/")
+    return f"{mount_path}/{run_prefix}/ABC1234/{account_name}"
 
 
 @pytest.fixture
@@ -128,52 +160,27 @@ def test_rotator_e2e(tmp_path, fake_idrac, case_slug, create_monitor, disable_ot
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix(case_slug)
 
-    env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "root",
-            "IDRAC_PASSWORD": "calvin",
-            "IDRAC_CREATE_MONITOR_USER": create_monitor,
-            "IDRAC_DISABLE_OTHER_USERS": disable_others,
-        }
+    result = run_rotation(
+        inventory_file,
+        run_prefix,
+        create_monitor=create_monitor,
+        disable_others=disable_others,
     )
+    assert result.returncode == 0, result.stdout + result.stderr
 
-    playbook_result = run_playbook(inventory_file, env)
-    assert playbook_result.returncode == 0, playbook_result.stdout + playbook_result.stderr
-
-    mount_path = os.environ["VAULT_MOUNT"].strip("/")
-
-    admin_result = run_vault_kv_get(f"{mount_path}/{run_prefix}/ABC1234/admin")
-    assert admin_result.returncode == 0
-
-    monitor_result = run_vault_kv_get(f"{mount_path}/{run_prefix}/ABC1234/monitor")
-    if expect_monitor:
-        assert monitor_result.returncode == 0
-    else:
-        assert monitor_result.returncode != 0
+    assert vault_secret_exists(secret_path(run_prefix, "admin"))
+    assert vault_secret_exists(secret_path(run_prefix, "monitor")) is expect_monitor
 
 
 def test_initial_rotation_creates_admin_and_monitor_with_random_passwords(tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("initial_random_pw")
-    mount_path = os.environ["VAULT_MOUNT"].strip("/")
 
-    env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "root",
-            "IDRAC_PASSWORD": "calvin",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
-    )
-
-    result = run_playbook(inventory_file, env)
+    result = run_rotation(inventory_file, run_prefix)
     assert result.returncode == 0, result.stdout + result.stderr
 
-    admin_data = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/admin")
-    monitor_data = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/monitor")
+    admin_data = read_vault_secret_data(secret_path(run_prefix, "admin"))
+    monitor_data = read_vault_secret_data(secret_path(run_prefix, "monitor"))
 
     assert admin_data["username"] == "admin"
     assert monitor_data["username"] == "monitor"
@@ -188,103 +195,46 @@ def test_playbook_fails_with_old_root_calvin_after_rotation(tmp_path, fake_idrac
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("root_calvin_after_rotation")
 
-    initial_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "root",
-            "IDRAC_PASSWORD": "calvin",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
-    )
-    first_run = run_playbook(inventory_file, initial_env)
+    first_run = run_rotation(inventory_file, run_prefix)
     assert first_run.returncode == 0, first_run.stdout + first_run.stderr
 
-    stale_creds_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "root",
-            "IDRAC_PASSWORD": "calvin",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
-    )
-    second_run = run_playbook(inventory_file, stale_creds_env)
+    second_run = run_rotation(inventory_file, run_prefix, username="root", password="calvin")
     assert second_run.returncode != 0
 
 
 def test_playbook_fails_with_monitor_credentials_due_to_insufficient_privileges(tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("monitor_cannot_modify_users")
-    mount_path = os.environ["VAULT_MOUNT"].strip("/")
 
-    setup_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "root",
-            "IDRAC_PASSWORD": "calvin",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
-    )
-    setup_run = run_playbook(inventory_file, setup_env)
+    setup_run = run_rotation(inventory_file, run_prefix)
     assert setup_run.returncode == 0, setup_run.stdout + setup_run.stderr
 
-    monitor_data = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/monitor")
+    monitor_data = read_vault_secret_data(secret_path(run_prefix, "monitor"))
 
-    monitor_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": monitor_data["username"],
-            "IDRAC_PASSWORD": monitor_data["password"],
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
+    monitor_run = run_rotation(
+        inventory_file,
+        run_prefix,
+        username=monitor_data["username"],
+        password=monitor_data["password"],
     )
-    monitor_run = run_playbook(inventory_file, monitor_env)
     assert monitor_run.returncode != 0
 
 
 def test_immediate_rotation_updates_admin_and_monitor_passwords(tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("immediate_rerotation")
-    mount_path = os.environ["VAULT_MOUNT"].strip("/")
 
-    first_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "root",
-            "IDRAC_PASSWORD": "calvin",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
-    )
-    first_run = run_playbook(inventory_file, first_env)
+    first_run = run_rotation(inventory_file, run_prefix)
     assert first_run.returncode == 0, first_run.stdout + first_run.stderr
 
-    first_admin = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/admin")
-    first_monitor = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/monitor")
+    first_admin = read_vault_secret_data(secret_path(run_prefix, "admin"))
+    first_monitor = read_vault_secret_data(secret_path(run_prefix, "monitor"))
 
-    second_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "",
-            "IDRAC_PASSWORD": "",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
-    )
-    second_run = run_playbook(inventory_file, second_env)
+    second_run = run_rotation(inventory_file, run_prefix, username="", password="")
     assert second_run.returncode == 0, second_run.stdout + second_run.stderr
 
-    second_admin = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/admin")
-    second_monitor = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/monitor")
+    second_admin = read_vault_secret_data(secret_path(run_prefix, "admin"))
+    second_monitor = read_vault_secret_data(secret_path(run_prefix, "monitor"))
 
     assert second_admin["password"] != first_admin["password"]
     assert second_monitor["password"] != first_monitor["password"]
@@ -293,39 +243,24 @@ def test_immediate_rotation_updates_admin_and_monitor_passwords(tmp_path, fake_i
 def test_rotation_skipped_when_within_rotate_after_days_180(tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("rotate_after_180_days")
-    mount_path = os.environ["VAULT_MOUNT"].strip("/")
 
-    first_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "root",
-            "IDRAC_PASSWORD": "calvin",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "",
-        }
-    )
-    first_run = run_playbook(inventory_file, first_env)
+    first_run = run_rotation(inventory_file, run_prefix)
     assert first_run.returncode == 0, first_run.stdout + first_run.stderr
 
-    first_admin = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/admin")
-    first_monitor = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/monitor")
+    first_admin = read_vault_secret_data(secret_path(run_prefix, "admin"))
+    first_monitor = read_vault_secret_data(secret_path(run_prefix, "monitor"))
 
-    second_env = build_env(
-        {
-            "VAULT_PREFIX": run_prefix,
-            "IDRAC_USERNAME": "",
-            "IDRAC_PASSWORD": "",
-            "IDRAC_CREATE_MONITOR_USER": "true",
-            "IDRAC_DISABLE_OTHER_USERS": "true",
-            "IDRAC_ROTATE_AFTER_DAYS": "180",
-        }
+    second_run = run_rotation(
+        inventory_file,
+        run_prefix,
+        username="",
+        password="",
+        rotate_after_days="180",
     )
-    second_run = run_playbook(inventory_file, second_env)
     assert second_run.returncode == 0, second_run.stdout + second_run.stderr
 
-    second_admin = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/admin")
-    second_monitor = read_vault_secret_data(f"{mount_path}/{run_prefix}/ABC1234/monitor")
+    second_admin = read_vault_secret_data(secret_path(run_prefix, "admin"))
+    second_monitor = read_vault_secret_data(secret_path(run_prefix, "monitor"))
 
     assert second_admin["password"] == first_admin["password"]
     assert second_monitor["password"] == first_monitor["password"]
