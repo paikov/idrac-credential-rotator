@@ -68,7 +68,7 @@ jobs:
             vault-ci vault kv put "${MOUNT_PATH}/.ci-seed" initialized=true
 
       - name: Run E2E rotation tests
-        run: pytest -v tests/test_rotator.py
+        run: pytest -v tests/
 
       - name: Stop Vault container
         if: always()
