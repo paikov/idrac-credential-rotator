@@ -45,7 +45,7 @@ jobs:
       - name: Install Ansible, Vault collection, pytest, and fake-idrac from Git
         run: |
           python -m pip install --upgrade pip
-          pip install --no-cache-dir ansible hvac pytest "${FAKE_IDRAC_PIP_SPEC}"
+          pip install ansible hvac pytest "${FAKE_IDRAC_PIP_SPEC}"
           ansible-galaxy collection install community.hashi_vault
 
       - name: Start Vault dev server and configure KV v2 mount
