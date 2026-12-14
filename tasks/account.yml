@@ -35,7 +35,7 @@
     - password is regex('[a-z]')
     - password is regex('[A-Z]')
     - password is regex('[0-9]')
-  retries: 10
+  retries: 99
   delay: 0
   no_log: true
 
