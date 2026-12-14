@@ -64,6 +64,9 @@ jobs:
           docker exec -e VAULT_ADDR="http://127.0.0.1:8200" -e VAULT_TOKEN="${VAULT_TOKEN}" \
             vault-ci vault secrets enable -path="${VAULT_MOUNT}" -version=2 kv
 
+      - run: docker exec -e VAULT_ADDR="http://127.0.0.1:8200" -e VAULT_TOKEN="${VAULT_TOKEN}" \
+               vault-ci vault secrets list
+
       - name: Run E2E rotation tests
         run: pytest -v tests/test_rotator.py
 
