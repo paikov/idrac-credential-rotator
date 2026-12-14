@@ -27,7 +27,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     env:
-      FAKE_IDRAC_PIP_SPEC: "fake-idrac @ git+https://github.com/<OWNER>/fake-idrac.git@main"
+      FAKE_IDRAC_PIP_SPEC: "fake-idrac @ git+https://github.com/paikov/fake-idrac.git@main"
       VAULT_ADDR: http://127.0.0.1:8200
       VAULT_TOKEN: root-ci-token
       VAULT_MOUNT: /ui/my_org/secrets
