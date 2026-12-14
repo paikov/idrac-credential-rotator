@@ -3,7 +3,7 @@ import os
 import socket
 import subprocess
 
-SERVICE_TAG = "ABC1234"  # the service tag reported by fake-idrac
+SERVICE_TAG = "ABC1234"  # fake service tag reported by fake iDRAC
 TIMEOUT_SECONDS = 300
 
 

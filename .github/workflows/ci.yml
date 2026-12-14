@@ -67,7 +67,7 @@ jobs:
           docker exec -e VAULT_ADDR="http://127.0.0.1:8200" -e VAULT_TOKEN="${VAULT_TOKEN}" \
             vault-ci vault kv put "${MOUNT_PATH}/.ci-seed" initialized=true
 
-      - name: Run E2E rotation tests
+      - name: Run E2E tests
         run: pytest -v tests/
 
       - name: Stop Vault container

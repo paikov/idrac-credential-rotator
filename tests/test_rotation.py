@@ -3,6 +3,7 @@ from helpers import (
     assert_good_password,
     assert_ok,
     make_run_prefix,
+    output_of,
     read_both,
     read_vault_secret_data,
     run_rotation,
@@ -165,4 +166,10 @@ def test_invalid_vault_token_stops_the_run(tmp_path, fake_idrac, need_vault):
     run_prefix = make_run_prefix("bad_token")
 
     result = run_rotation(inventory_file, run_prefix, vault_token="invalid-token")
+
     assert_failed(result, "Cannot use Vault")
+    # Vault answered and refused the token: this is a permission error, not a connection error
+    assert "permission denied" in output_of(result).lower()
+    assert "connection refused" not in output_of(result).lower()
+    # the playbook stopped before touching the iDRAC
+    assert "Log in to iDRAC" not in result.stdout
