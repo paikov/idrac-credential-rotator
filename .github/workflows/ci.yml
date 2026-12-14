@@ -24,7 +24,7 @@ jobs:
       - run: ansible-galaxy collection install -r requirements.yml
       - run: ansible-playbook rotator.yml --syntax-check -i inventory/hosts.yml
 
-  e2e-pip:
+  e2e:
     runs-on: ubuntu-latest
     env:
       FAKE_IDRAC_PIP_SPEC: "fake-idrac @ git+https://github.com/<OWNER>/fake-idrac.git@main"
@@ -35,10 +35,10 @@ jobs:
 
     steps:
       - name: Checkout idrac-credential-rotator
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
