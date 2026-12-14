@@ -26,17 +26,20 @@
   vars:
     read_path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
 
+- name: Reset password if already exists
+  ansible.builtin.set_fact:
+    password: ""
+    written_version: ""
+  no_log: true
+
 # Silly workaround to keep trying to generate a password, until hitting one that iDRAC will actually accept
-- name: Generate password meeting complexity rules
+- name: Generate a password until it meets the criteria
   ansible.builtin.set_fact:
     password: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=20) }}"
-    written_version: ""
-  until:
-    - password is regex('[a-z]')
-    - password is regex('[A-Z]')
-    - password is regex('[0-9]')
-  retries: 20
-  delay: 0
+  loop: "{{ range(20) | list }}"
+  loop_control:
+    label: "attempt {{ item + 1 }}"
+  when: not (password is regex('[a-z]') and password is regex('[A-Z]') and password is regex('[0-9]'))
   no_log: true
 
 - name: Store in Vault, then change the iDRAC
