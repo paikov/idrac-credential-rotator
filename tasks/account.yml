@@ -29,19 +29,13 @@
 # Silly workaround to keep trying to generate a password, until hitting one that iDRAC will actually accept
 - name: Generate password meeting complexity rules
   ansible.builtin.set_fact:
-    password: >-
-      {%- set base = lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=20) -%}
-      {%- set lower = '' if base is regex('[a-z]') else lookup('ansible.builtin.password', '/dev/null', chars=['ascii_lowercase'], length=1) -%}
-      {%- set upper = '' if base is regex('[A-Z]') else lookup('ansible.builtin.password', '/dev/null', chars=['ascii_uppercase'], length=1) -%}
-      {%- set digit = '' if base is regex('[0-9]') else lookup('ansible.builtin.password', '/dev/null', chars=['digits'], length=1) -%}
-      {{ base ~ lower ~ upper ~ digit }}
+    password: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=20) }}"
     written_version: ""
   until:
     - password is regex('[a-z]')
     - password is regex('[A-Z]')
     - password is regex('[0-9]')
-    - password | length == 20
-  retries: 5
+  retries: 20
   delay: 0
   no_log: true
 
