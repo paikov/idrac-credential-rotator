@@ -27,15 +27,21 @@
     read_path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
 
 # Silly workaround to keep trying to generate a password, until hitting one that iDRAC will actually accept
-- name: Generate the new password
+- name: Generate password meeting complexity rules
   ansible.builtin.set_fact:
-    password: "{{ lookup('ansible.builtin.password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+    password: >-
+      {%- set base = lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=20) -%}
+      {%- set lower = '' if base is regex('[a-z]') else lookup('ansible.builtin.password', '/dev/null', chars=['ascii_lowercase'], length=1) -%}
+      {%- set upper = '' if base is regex('[A-Z]') else lookup('ansible.builtin.password', '/dev/null', chars=['ascii_uppercase'], length=1) -%}
+      {%- set digit = '' if base is regex('[0-9]') else lookup('ansible.builtin.password', '/dev/null', chars=['digits'], length=1) -%}
+      {{ base ~ lower ~ upper ~ digit }}
     written_version: ""
   until:
     - password is regex('[a-z]')
     - password is regex('[A-Z]')
     - password is regex('[0-9]')
-  retries: 99
+    - password | length >= 20
+  retries: 5
   delay: 0
   no_log: true
 
