@@ -1,10 +1,22 @@
 import json
 import os
+import random
 import socket
+import ssl
 import subprocess
+import urllib.request
+import base64
 
-SERVICE_TAG = "ABC1234"  # fake service tag reported by fake iDRAC
 TIMEOUT_SECONDS = 300
+
+
+def make_service_tag():
+    # 7 letters or digits, the format the playbook accepts; random, so every test has its own Vault path
+    characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    tag = ""
+    for number in range(7):
+        tag = tag + random.choice(characters)
+    return tag
 
 
 def find_free_port():
@@ -27,8 +39,12 @@ def run_vault_command(vault_args):
 
 
 def vault_secret_exists(secret_path):
-    result = run_vault_command(["kv", "get", secret_path])
-    return result.returncode == 0
+    result = run_vault_command(["kv", "get", "-format=json", secret_path])
+    if result.returncode != 0:
+        return False
+    # a deleted version still has metadata, but its data is empty
+    payload = json.loads(result.stdout)
+    return payload["data"]["data"] is not None
 
 
 def read_vault_secret_data(secret_path):
@@ -43,23 +59,71 @@ def make_run_prefix(case_slug):
     return base_prefix + "/" + case_slug
 
 
-def secret_path(run_prefix, account_name):
+def secret_path(run_prefix, service_tag, account_name):
     mount_path = os.environ["VAULT_MOUNT"].strip("/")
-    return mount_path + "/" + run_prefix + "/" + SERVICE_TAG + "/" + account_name
+    return mount_path + "/" + run_prefix + "/" + service_tag + "/" + account_name
 
 
-def read_both(run_prefix, admin_name="admin", monitor_name="monitor"):
-    admin = read_vault_secret_data(secret_path(run_prefix, admin_name))
-    monitor = read_vault_secret_data(secret_path(run_prefix, monitor_name))
+def read_both(run_prefix, service_tag, admin_name="admin", monitor_name="monitor"):
+    admin = read_vault_secret_data(secret_path(run_prefix, service_tag, admin_name))
+    monitor = read_vault_secret_data(secret_path(run_prefix, service_tag, monitor_name))
     return admin, monitor
 
 
-def write_inventory(tmp_path, port):
+def write_vault_secret(path, service_tag, username, password, role):
+    result = run_vault_command([
+        "kv", "put", path,
+        "username=" + username,
+        "password=" + password,
+        "role=" + role,
+        "service_tag=" + service_tag,
+    ])
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def write_inventory(tmp_path, port, second_port=None):
     inventory_file = tmp_path / "inventory.ini"
     text = "[idrac]\n"
     text = text + "idrac-sim-01 ansible_host=127.0.0.1 idrac_port=" + str(port) + " idrac_scheme=https\n"
+    if second_port is not None:
+        text = text + "idrac-sim-02 ansible_host=127.0.0.1 idrac_port=" + str(second_port) + " idrac_scheme=https\n"
     inventory_file.write_text(text, encoding="utf-8")
     return inventory_file
+
+
+def write_idrac_config(tmp_path, service_tag, users):
+    # users is a list of (name, password, role, slot, enabled) tuples; the format is fake-idrac's YAML profile
+    config_file = tmp_path / ("idrac-" + service_tag + ".yaml")
+    text = "service_tag: " + service_tag + "\nusers:\n"
+    for user in users:
+        name, password, role, slot, enabled = user
+        text = text + "  - username: " + name + "\n"
+        text = text + "    password: " + password + "\n"
+        text = text + "    role: " + role + "\n"
+        text = text + "    slot: " + str(slot) + "\n"
+        text = text + "    enabled: " + ("true" if enabled else "false") + "\n"
+    config_file.write_text(text, encoding="utf-8")
+    return config_file
+
+
+def get_accounts(port, username, password):
+    # asks the fake iDRAC directly (not through the playbook) for its 16 account slots
+    url = "https://127.0.0.1:" + str(port) + "/redfish/v1/AccountService/Accounts"
+    login = base64.b64encode((username + ":" + password).encode("utf-8")).decode("ascii")
+    request = urllib.request.Request(url, headers={"Authorization": "Basic " + login})
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    response = urllib.request.urlopen(request, context=context, timeout=30)
+    return json.loads(response.read().decode("utf-8"))["Members"]
+
+
+def enabled_by_name(accounts):
+    result = {}
+    for account in accounts:
+        if account["UserName"] != "":
+            result[account["UserName"]] = account["Enabled"]
+    return result
 
 
 def build_env(overrides):

@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from helpers import find_free_port
+from helpers import find_free_port, make_service_tag
 
 
 def wait_until_ready(port, process):
@@ -25,23 +25,39 @@ def wait_until_ready(port, process):
 
 
 @pytest.fixture
-def fake_idrac():
-    port = find_free_port()
-    url = "https://127.0.0.1:" + str(port)
+def start_idrac(tmp_path):
+    # Returns a function that starts a fake iDRAC. A config file (see write_idrac_config) sets users and service tag.
+    # Every iDRAC started this way is stopped at the end of the test.
+    processes = []
 
-    process = subprocess.Popen(
-        ["fake-idrac", "--host", "127.0.0.1", "--port", str(port), "--print-users"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-
-    try:
+    def start(config_file=None, service_tag=None):
+        if service_tag is None:
+            service_tag = make_service_tag()
+        port = find_free_port()
+        command = ["fake-idrac", "--host", "127.0.0.1", "--port", str(port), "--service-tag", service_tag]
+        if config_file is not None:
+            command.extend(["--config", str(config_file)])
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        processes.append(process)
         wait_until_ready(port, process)
-        yield {"port": port, "url": url}
-    finally:
+        return {"port": port, "service_tag": service_tag}
+
+    yield start
+
+    for process in processes:
         process.kill()
         process.wait()
+
+
+@pytest.fixture
+def fake_idrac(start_idrac):
+    # the default iDRAC: only root/calvin
+    return start_idrac()
 
 
 @pytest.fixture
