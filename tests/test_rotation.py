@@ -8,12 +8,13 @@ from helpers import (
     read_vault_secret_data,
     run_rotation,
     secret_path,
+    vault_secret_exists,
     write_inventory,
     SERVICE_TAG,
 )
 
 
-def test_initial_rotation_creates_admin_and_monitor(tmp_path, fake_idrac, need_vault):
+def test_initial_rotation_creates_admin_and_monitor(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("initial")
 
@@ -31,7 +32,7 @@ def test_initial_rotation_creates_admin_and_monitor(tmp_path, fake_idrac, need_v
     assert admin["password"] != monitor["password"]
 
 
-def test_old_root_calvin_fails_after_rotation(tmp_path, fake_idrac, need_vault):
+def test_old_root_calvin_fails_after_rotation(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("old_root")
 
@@ -41,23 +42,28 @@ def test_old_root_calvin_fails_after_rotation(tmp_path, fake_idrac, need_vault):
     assert_failed(second_run, "refused the login")
 
 
-def test_monitor_credentials_cannot_rotate(tmp_path, fake_idrac, need_vault):
+def test_monitor_credentials_cannot_rotate(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("monitor_cannot_rotate")
 
     assert_ok(run_rotation(inventory_file, run_prefix))
-    monitor = read_vault_secret_data(secret_path(run_prefix, "monitor"))
+    monitor_before = read_vault_secret_data(secret_path(run_prefix, "monitor"))
 
+    # the monitor account is ReadOnly, so the iDRAC refuses the password change
     monitor_run = run_rotation(
         inventory_file,
         run_prefix,
-        username=monitor["username"],
-        password=monitor["password"],
+        username=monitor_before["username"],
+        password=monitor_before["password"],
     )
-    assert monitor_run.returncode != 0
+    assert_failed(monitor_run, "Could not change monitor")
+
+    # the rollback put the old record back in Vault
+    monitor_after = read_vault_secret_data(secret_path(run_prefix, "monitor"))
+    assert monitor_after["password"] == monitor_before["password"]
 
 
-def test_old_vault_password_stops_working_after_rerotation(tmp_path, fake_idrac, need_vault):
+def test_old_vault_password_stops_working_after_rerotation(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("old_password_dead")
 
@@ -76,7 +82,7 @@ def test_old_vault_password_stops_working_after_rerotation(tmp_path, fake_idrac,
     assert_failed(result, "refused the login")
 
 
-def test_rotation_skipped_within_rotate_after_days(tmp_path, fake_idrac, need_vault):
+def test_rotation_skipped_within_rotate_after_days(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("skipped")
 
@@ -92,7 +98,7 @@ def test_rotation_skipped_within_rotate_after_days(tmp_path, fake_idrac, need_va
     assert second_monitor["password"] == first_monitor["password"]
 
 
-def test_rotate_after_days_zero_rotates_immediately(tmp_path, fake_idrac, need_vault):
+def test_rotate_after_days_zero_rotates_immediately(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("zero_days")
 
@@ -106,7 +112,7 @@ def test_rotate_after_days_zero_rotates_immediately(tmp_path, fake_idrac, need_v
     assert second_monitor["password"] != first_monitor["password"]
 
 
-def test_factory_login_rotates_even_when_rotate_after_days_is_large(tmp_path, fake_idrac, need_vault):
+def test_factory_login_rotates_even_when_rotate_after_days_is_large(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("factory_login")
 
@@ -117,17 +123,21 @@ def test_factory_login_rotates_even_when_rotate_after_days_is_large(tmp_path, fa
     assert admin["password"] != "calvin"
 
 
-def test_disable_others_false_keeps_root_calvin_usable(tmp_path, fake_idrac, need_vault):
+def test_disable_others_false_keeps_root_calvin_usable(need_vault, tmp_path, fake_idrac):
+    # Counterpart of test_old_root_calvin_fails_after_rotation: there root is disabled, here it must stay enabled
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("keep_others")
 
-    assert_ok(run_rotation(inventory_file, run_prefix, disable_others="false"))
+    first_run = run_rotation(inventory_file, run_prefix, disable_others="false")
+    assert_ok(first_run)
+    # the disabling step was never even included
+    assert "disable_others.yml" not in first_run.stdout
 
     second_run = run_rotation(inventory_file, run_prefix, username="root", password="calvin", disable_others="false")
     assert_ok(second_run)
 
 
-def test_invalid_vault_token_stops_the_run(tmp_path, fake_idrac, need_vault):
+def test_invalid_vault_token_stops_the_run(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("bad_token")
 
@@ -137,5 +147,6 @@ def test_invalid_vault_token_stops_the_run(tmp_path, fake_idrac, need_vault):
     # Vault answered and refused the token: this is a permission error, not a connection error
     assert "permission denied" in output_of(result).lower()
     assert "connection refused" not in output_of(result).lower()
-    # the playbook stopped before touching the iDRAC
-    assert "Log in to iDRAC" not in result.stdout
+    # the playbook stopped at the Vault check, so nothing was written to Vault
+    assert not vault_secret_exists(secret_path(run_prefix, "admin"))
+    assert not vault_secret_exists(secret_path(run_prefix, "monitor"))

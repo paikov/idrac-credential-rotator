@@ -50,6 +50,7 @@ def test_disable_others_must_be_a_boolean(inventory):
 
 
 def test_unreachable_vault_stops_the_run(inventory):
+    # the prefix "x" is a dummy, and port 1 has no server, so the connection is refused
     result = run_rotation(inventory, "x", vault_addr="http://127.0.0.1:1")
     assert_failed(result, "Cannot use Vault")
     # nothing answered, so this is a connection error, not a permission error
