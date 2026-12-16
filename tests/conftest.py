@@ -25,7 +25,7 @@ def wait_until_ready(port, process):
 
 
 @pytest.fixture
-def start_idrac(tmp_path):
+def start_idrac():
     # Returns a function that starts a fake iDRAC. A config file (see write_idrac_config) sets users and service tag.
     # Every iDRAC started this way is stopped at the end of the test.
     processes = []

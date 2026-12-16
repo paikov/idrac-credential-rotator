@@ -1,11 +1,11 @@
 import json
+import base64
 import os
 import random
 import socket
 import ssl
 import subprocess
 import urllib.request
-import base64
 
 TIMEOUT_SECONDS = 300
 
