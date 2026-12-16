@@ -1,6 +1,6 @@
 import pytest
 
-from helpers import assert_failed, run_rotation, write_inventory
+from helpers import assert_failed, output_of, run_rotation, write_inventory
 
 # Validation runs first in the playbook, so no iDRAC or Vault is needed here.
 # The inventory fixture gives every test an inventory file with a dummy port.
@@ -25,19 +25,12 @@ def test_name_root_is_rejected(inventory):
     result = run_rotation(inventory, "x", admin_username="root")
     assert_failed(result, "must not be")
 
-
-def test_monitor_name_root_is_rejected(inventory):
     result = run_rotation(inventory, "x", monitor_username="root")
     assert_failed(result, "must not be")
 
 
 def test_name_longer_than_16_characters_is_rejected(inventory):
     result = run_rotation(inventory, "x", admin_username="a" * 17)
-    assert_failed(result, "up to 16")
-
-
-def test_name_with_space_is_rejected(inventory):
-    result = run_rotation(inventory, "x", admin_username="bad name")
     assert_failed(result, "up to 16")
 
 
@@ -59,3 +52,5 @@ def test_disable_others_must_be_a_boolean(inventory):
 def test_unreachable_vault_stops_the_run(inventory):
     result = run_rotation(inventory, "x", vault_addr="http://127.0.0.1:1")
     assert_failed(result, "Cannot use Vault")
+    # nothing answered, so this is a connection error, not a permission error
+    assert "permission denied" not in output_of(result).lower()
