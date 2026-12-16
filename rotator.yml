@@ -15,7 +15,6 @@
   hosts: idrac
   connection: local
   gather_facts: false
-  serial: 1
   vars:
     # Vault vars
     vault_mount: "{{ lookup('env', 'VAULT_MOUNT') }}"
