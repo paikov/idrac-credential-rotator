@@ -12,6 +12,7 @@ Ansible playbook that sets up and rotates credentials on Dell iDRACs via Redfish
 - Disables all other active user accounts by default (configurable via `IDRAC_DISABLE_OTHER_USERS`).
 - Rotates credentials on a configurable age threshold (`IDRAC_ROTATE_AFTER_DAYS`), or immediately (if unset, missing from Vault, or still using `root` / `calvin`).
 - Connects directly to iDRACs or proxies Redfish requests over SSH through a jumphost (`IDRAC_JUMPHOST`), without requiring `racadm` or `idracadm7`.
+- Passwords are never printed (`no_log`) and aren't written to disk on the jumphost (pipelining).
 
 ## Prerequisites
 
@@ -22,7 +23,7 @@ Ansible playbook that sets up and rotates credentials on Dell iDRACs via Redfish
 
 ## Usage
 
-```
+```bash
 ansible-galaxy collection install -r requirements.yml
 pip install -r requirements.txt
 export VAULT_ADDR=https://vault.example.com
@@ -39,7 +40,30 @@ IDRAC_USERNAME=admin IDRAC_PASSWORD=mypass ansible-playbook rotator.yml -i inven
 IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 ```
 
+## Inventory
+
+See [`inventory/hosts.yml`](inventory/hosts.yml):
+
+```yaml
+---
+all:
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  children:
+    idrac:
+      hosts:
+        # service tag extracted automatically from server
+        r650-rack12-u07:
+          ansible_host: 10.20.30.41
+        # service tag configured manually, iDRAC port configured manually
+        r650-rack12-u08:
+          ansible_host: 10.20.30.42
+          idrac_service_tag: 2ZHVAZ2
+          idrac_port: 8443
+```
+
 ## Environment Variables
+
 | variable | required/optional | function |
 |---|---|---|
 | `VAULT_ADDR` | required | HashiCorp Vault server URL (for example, `https://vault.example.com`) |
@@ -49,8 +73,23 @@ IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 | `IDRAC_USERNAME` | optional | *(read from Vault if unset)*: Existing iDRAC username used for initial authentication. Must be paired with `IDRAC_PASSWORD` |
 | `IDRAC_PASSWORD` | optional | *(read from Vault if unset)*: Existing iDRAC password used for initial authentication. Must be paired with `IDRAC_USERNAME` |
 | `IDRAC_ROTATE_AFTER_DAYS` | optional | *(rotates immediately if unset)*: Minimum age in days of the current Vault admin secret before rotating credentials |
-| `IDRAC_ADMIN_USERNAME` | optional | *(default: `admin`)*: Username for the `Administrator` account, cannot be `root`) |
-| `IDRAC_MONITOR_USERNAME` | optional | *(default: `monitor`)*: Username for the `ReadOnly` account, cannot be `root`) |
+| `IDRAC_ADMIN_USERNAME` | optional | *(default: `admin`)*: Username for the `Administrator` account, cannot be `root` |
+| `IDRAC_MONITOR_USERNAME` | optional | *(default: `monitor`)*: Username for the `ReadOnly` account, cannot be `root` |
 | `IDRAC_CREATE_MONITOR_USER` | optional | *(default: `true`)*: Create the `ReadOnly` account if `true`, don't create if `false` |
 | `IDRAC_DISABLE_OTHER_USERS` | optional | *(default: `true`)*: Disables active iDRAC user accounts other than the configured admin and monitor users |
 | `IDRAC_JUMPHOST` | optional | *(connects directly if unset)*: SSH jumphost (`host` or `user@host`) used to reach iDRAC Redfish endpoints |
+
+## Testing
+
+End-to-end tests run the playbook against [fake-idrac](https://github.com/paikov/fake-idrac) and a Vault dev server.
+
+```bash
+docker run -d --name vault-ci --cap-add=IPC_LOCK -p 8200:8200 \
+  -e VAULT_DEV_ROOT_TOKEN_ID=root hashicorp/vault:<tag>
+# Empty Vault server needs to be seeded with a dummy secret to create metadata
+docker exec -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN=root vault-ci \
+  vault kv put secret/.ci-seed a=b
+export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=root VAULT_MOUNT=secret VAULT_PREFIX=accounts/idrac-test
+pip install -r requirements.txt pytest pytest-xdist "git+https://github.com/paikov/fake-idrac@main"
+pytest -n 4 tests/
+```
