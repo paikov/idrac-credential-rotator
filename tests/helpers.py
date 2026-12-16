@@ -156,6 +156,7 @@ def run_rotation(
     admin_username=None,
     monitor_username=None,
     disable_others="true",
+    create_monitor_user=None,
     rotate_after_days="",
     vault_addr=None,
     vault_token=None,
@@ -167,6 +168,7 @@ def run_rotation(
         "IDRAC_ADMIN_USERNAME": admin_username,
         "IDRAC_MONITOR_USERNAME": monitor_username,
         "IDRAC_DISABLE_OTHER_USERS": disable_others,
+        "IDRAC_CREATE_MONITOR_USER": create_monitor_user,
         "IDRAC_ROTATE_AFTER_DAYS": rotate_after_days,
     }
     if vault_addr is not None:

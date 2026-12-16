@@ -198,3 +198,20 @@ def test_other_users_stay_enabled_when_disable_others_is_false(need_vault, tmp_p
     assert enabled["root"] is True
     assert enabled["alice"] is True
     assert enabled["bob"] is True
+
+
+def test_monitor_is_not_created_when_create_monitor_user_is_false(need_vault, tmp_path, start_idrac):
+    idrac = start_idrac(write_idrac_config(tmp_path, "NOMON01", EXTRA_USERS), service_tag="NOMON01")
+    inventory_file = write_inventory(tmp_path, idrac["port"])
+    run_prefix = make_run_prefix("no_monitor")
+
+    assert_ok(run_rotation(inventory_file, run_prefix, create_monitor_user="false"))
+
+    assert vault_secret_exists(secret_path(run_prefix, "NOMON01", "admin"))
+    assert not vault_secret_exists(secret_path(run_prefix, "NOMON01", "monitor"))
+    admin = read_vault_secret_data(secret_path(run_prefix, "NOMON01", "admin"))
+    enabled = enabled_by_name(get_accounts(idrac["port"], "admin", admin["password"]))
+    assert "monitor" not in enabled
+    # only the admin is allowed, so the other users are disabled as usual
+    assert enabled["admin"] is True
+    assert enabled["alice"] is False
