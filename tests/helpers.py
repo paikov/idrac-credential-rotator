@@ -1,5 +1,5 @@
-import json
 import base64
+import json
 import os
 import random
 import socket
@@ -148,7 +148,7 @@ def run_playbook(inventory_file, env):
     )
 
 
-def run_rotation(
+def run_rotator(
     inventory_file,
     run_prefix,
     username="root",

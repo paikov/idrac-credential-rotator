@@ -8,7 +8,7 @@ from helpers import (
     output_of,
     read_both,
     read_vault_secret_data,
-    run_rotation,
+    run_rotator,
     secret_path,
     vault_secret_exists,
     write_idrac_config,
@@ -21,7 +21,7 @@ def test_initial_rotation_creates_admin_and_monitor(need_vault, tmp_path, fake_i
     run_prefix = make_run_prefix("initial")
     service_tag = fake_idrac["service_tag"]
 
-    assert_ok(run_rotation(inventory_file, run_prefix))
+    assert_ok(run_rotator(inventory_file, run_prefix))
 
     admin, monitor = read_both(run_prefix, service_tag)
     assert admin["username"] == "admin"
@@ -39,9 +39,9 @@ def test_old_root_calvin_fails_after_rotation(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("old_root")
 
-    assert_ok(run_rotation(inventory_file, run_prefix))
+    assert_ok(run_rotator(inventory_file, run_prefix))
 
-    second_run = run_rotation(inventory_file, run_prefix, username="root", password="calvin")
+    second_run = run_rotator(inventory_file, run_prefix, username="root", password="calvin")
     assert_failed(second_run, "refused the login")
 
 
@@ -50,11 +50,11 @@ def test_monitor_credentials_cannot_rotate(need_vault, tmp_path, fake_idrac):
     run_prefix = make_run_prefix("monitor_cannot_rotate")
     service_tag = fake_idrac["service_tag"]
 
-    assert_ok(run_rotation(inventory_file, run_prefix))
+    assert_ok(run_rotator(inventory_file, run_prefix))
     monitor_before = read_vault_secret_data(secret_path(run_prefix, service_tag, "monitor"))
 
     # the monitor account is ReadOnly: the iDRAC refuses it already when it reads the account table (HTTP 403)
-    monitor_run = run_rotation(
+    monitor_run = run_rotator(
         inventory_file,
         run_prefix,
         username=monitor_before["username"],
@@ -72,13 +72,13 @@ def test_old_vault_password_stops_working_after_rerotation(need_vault, tmp_path,
     run_prefix = make_run_prefix("old_password_dead")
     service_tag = fake_idrac["service_tag"]
 
-    assert_ok(run_rotation(inventory_file, run_prefix))
+    assert_ok(run_rotator(inventory_file, run_prefix))
     old_admin = read_vault_secret_data(secret_path(run_prefix, service_tag, "admin"))
 
     # empty username and password: the admin login comes from Vault
-    assert_ok(run_rotation(inventory_file, run_prefix, username="", password=""))
+    assert_ok(run_rotator(inventory_file, run_prefix, username="", password=""))
 
-    result = run_rotation(
+    result = run_rotator(
         inventory_file,
         run_prefix,
         username=old_admin["username"],
@@ -92,10 +92,10 @@ def test_rotation_skipped_within_rotate_after_days(need_vault, tmp_path, fake_id
     run_prefix = make_run_prefix("skipped")
     service_tag = fake_idrac["service_tag"]
 
-    assert_ok(run_rotation(inventory_file, run_prefix))
+    assert_ok(run_rotator(inventory_file, run_prefix))
     first_admin, first_monitor = read_both(run_prefix, service_tag)
 
-    second_run = run_rotation(inventory_file, run_prefix, username="", password="", rotate_after_days="180")
+    second_run = run_rotator(inventory_file, run_prefix, username="", password="", rotate_after_days="180")
     assert_ok(second_run)
     assert "nothing to do" in second_run.stdout
 
@@ -109,10 +109,10 @@ def test_rotate_after_days_zero_rotates_immediately(need_vault, tmp_path, fake_i
     run_prefix = make_run_prefix("zero_days")
     service_tag = fake_idrac["service_tag"]
 
-    assert_ok(run_rotation(inventory_file, run_prefix, rotate_after_days="0"))
+    assert_ok(run_rotator(inventory_file, run_prefix, rotate_after_days="0"))
     first_admin, first_monitor = read_both(run_prefix, service_tag)
 
-    assert_ok(run_rotation(inventory_file, run_prefix, username="", password="", rotate_after_days="0"))
+    assert_ok(run_rotator(inventory_file, run_prefix, username="", password="", rotate_after_days="0"))
     second_admin, second_monitor = read_both(run_prefix, service_tag)
 
     assert second_admin["password"] != first_admin["password"]
@@ -124,7 +124,7 @@ def test_factory_login_rotates_even_when_rotate_after_days_is_large(need_vault, 
     run_prefix = make_run_prefix("factory_login")
     service_tag = fake_idrac["service_tag"]
 
-    result = run_rotation(inventory_file, run_prefix, rotate_after_days="180")
+    result = run_rotator(inventory_file, run_prefix, rotate_after_days="180")
     assert_ok(result)
     assert "nothing to do" not in result.stdout
     admin = read_vault_secret_data(secret_path(run_prefix, service_tag, "admin"))
@@ -136,12 +136,12 @@ def test_disable_others_false_keeps_root_calvin_usable(need_vault, tmp_path, fak
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("keep_others")
 
-    first_run = run_rotation(inventory_file, run_prefix, disable_others="false")
+    first_run = run_rotator(inventory_file, run_prefix, disable_others="false")
     assert_ok(first_run)
     # the disabling step was never even included
     assert "disable_others.yml" not in first_run.stdout
 
-    second_run = run_rotation(inventory_file, run_prefix, username="root", password="calvin", disable_others="false")
+    second_run = run_rotator(inventory_file, run_prefix, username="root", password="calvin", disable_others="false")
     assert_ok(second_run)
 
 
@@ -150,7 +150,7 @@ def test_invalid_vault_token_stops_the_run(need_vault, tmp_path, fake_idrac):
     run_prefix = make_run_prefix("bad_token")
     service_tag = fake_idrac["service_tag"]
 
-    result = run_rotation(inventory_file, run_prefix, vault_token="invalid-token")
+    result = run_rotator(inventory_file, run_prefix, vault_token="invalid-token")
 
     assert_failed(result, "Cannot use Vault")
     # Vault answered and refused the token: this is a permission error, not a connection error
@@ -174,7 +174,7 @@ def test_other_users_are_disabled(need_vault, tmp_path, start_idrac):
     inventory_file = write_inventory(tmp_path, idrac["port"])
     run_prefix = make_run_prefix("disable_others")
 
-    assert_ok(run_rotation(inventory_file, run_prefix))
+    assert_ok(run_rotator(inventory_file, run_prefix))
 
     # ask the iDRAC itself, logging in with the new admin password from Vault
     admin = read_vault_secret_data(secret_path(run_prefix, "TAG0001", "admin"))
@@ -191,7 +191,7 @@ def test_other_users_stay_enabled_when_disable_others_is_false(need_vault, tmp_p
     inventory_file = write_inventory(tmp_path, idrac["port"])
     run_prefix = make_run_prefix("keep_others_enabled")
 
-    assert_ok(run_rotation(inventory_file, run_prefix, disable_others="false"))
+    assert_ok(run_rotator(inventory_file, run_prefix, disable_others="false"))
 
     admin = read_vault_secret_data(secret_path(run_prefix, "TAG0002", "admin"))
     enabled = enabled_by_name(get_accounts(idrac["port"], "admin", admin["password"]))
@@ -205,7 +205,7 @@ def test_monitor_is_not_created_when_create_monitor_user_is_false(need_vault, tm
     inventory_file = write_inventory(tmp_path, idrac["port"])
     run_prefix = make_run_prefix("no_monitor")
 
-    assert_ok(run_rotation(inventory_file, run_prefix, create_monitor_user="false"))
+    assert_ok(run_rotator(inventory_file, run_prefix, create_monitor_user="false"))
 
     assert vault_secret_exists(secret_path(run_prefix, "NOMON01", "admin"))
     assert not vault_secret_exists(secret_path(run_prefix, "NOMON01", "monitor"))
