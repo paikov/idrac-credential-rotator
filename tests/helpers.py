@@ -28,6 +28,7 @@ def find_free_port():
 
 
 def run_vault_command(vault_args):
+    # the vault CLI runs inside the CI container (it must be named vault-ci), so no vault binary is needed on the host
     command = [
         "docker", "exec",
         "-e", "VAULT_ADDR=" + os.environ["VAULT_ADDR"],
@@ -127,6 +128,7 @@ def enabled_by_name(accounts):
 
 
 def build_env(overrides):
+    # a value of None removes the variable, so the playbook falls back to its default
     env = os.environ.copy()
     for key in overrides:
         value = overrides[key]
@@ -161,6 +163,7 @@ def run_rotator(
     vault_addr=None,
     vault_token=None,
 ):
+    # defaults: log in as the factory root/calvin; pass username="" and password="" to use the admin login from Vault
     overrides = {
         "VAULT_PREFIX": run_prefix,
         "IDRAC_USERNAME": username,

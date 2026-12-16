@@ -97,6 +97,7 @@ def test_rotation_skipped_within_rotate_after_days(need_vault, tmp_path, fake_id
 
     second_run = run_rotator(inventory_file, run_prefix, username="", password="", rotate_after_days="180")
     assert_ok(second_run)
+    # message printed by the playbook when no account is old enough
     assert "nothing to do" in second_run.stdout
 
     second_admin, second_monitor = read_both(run_prefix, service_tag)

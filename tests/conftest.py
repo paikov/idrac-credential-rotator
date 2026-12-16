@@ -9,6 +9,7 @@ from helpers import find_free_port, make_service_tag
 
 
 def wait_until_ready(port, process):
+    # try for about 10 seconds (50 x 0.2 s) before giving up
     for attempt in range(50):
         if process.poll() is not None:
             output = process.stdout.read()
@@ -63,6 +64,7 @@ def fake_idrac(start_idrac):
 @pytest.fixture
 def need_vault():
     # Tests that use Vault take this fixture as an argument; it skips them if Vault is not configured.
+    # VAULT_PREFIX is the playbook's base path; the tests add a per-test suffix to it
     for name in ["VAULT_ADDR", "VAULT_TOKEN", "VAULT_MOUNT", "VAULT_PREFIX"]:
         if not os.environ.get(name):
             pytest.skip(name + " is not set")
