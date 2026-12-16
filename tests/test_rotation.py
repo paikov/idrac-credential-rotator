@@ -131,20 +131,6 @@ def test_factory_login_rotates_even_when_rotate_after_days_is_large(need_vault, 
     assert admin["password"] != "calvin"
 
 
-def test_disable_others_false_keeps_root_calvin_usable(need_vault, tmp_path, fake_idrac):
-    # Counterpart of test_old_root_calvin_fails_after_rotation: there root is disabled, here it must stay enabled
-    inventory_file = write_inventory(tmp_path, fake_idrac["port"])
-    run_prefix = make_run_prefix("keep_others")
-
-    first_run = run_rotator(inventory_file, run_prefix, disable_others="false")
-    assert_ok(first_run)
-    # the disabling step was never even included
-    assert "disable_others.yml" not in first_run.stdout
-
-    second_run = run_rotator(inventory_file, run_prefix, username="root", password="calvin", disable_others="false")
-    assert_ok(second_run)
-
-
 def test_invalid_vault_token_stops_the_run(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("bad_token")

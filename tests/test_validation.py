@@ -29,13 +29,12 @@ def test_name_root_is_rejected(inventory):
     assert_failed(result, "must not be")
 
 
-def test_name_longer_than_16_characters_is_rejected(inventory):
-    result = run_rotator(inventory, "x", admin_username="a" * 17)
+@pytest.mark.parametrize("bad_name", ["a" * 17, "a/b", "a b"])
+def test_invalid_names_are_rejected(inventory, bad_name):
+    result = run_rotator(inventory, "x", admin_username=bad_name)
     assert_failed(result, "up to 16")
 
-
-def test_name_with_slash_is_rejected(inventory):
-    result = run_rotator(inventory, "x", monitor_username="a/b")
+    result = run_rotator(inventory, "x", monitor_username=bad_name)
     assert_failed(result, "up to 16")
 
 
