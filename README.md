@@ -10,8 +10,8 @@ Ansible playbook that sets up and rotates credentials on Dell iDRACs via Redfish
 - Writes new credentials to Vault **before** applying them to the iDRAC, verifies login with the new password, and automatically rolls back the Vault entry if the iDRAC update fails.
 - Retrieves each server's Dell Service Tag automatically via Redfish and stores credentials at `<VAULT_MOUNT>/<VAULT_PREFIX>/<service_tag>/<username>`.
 - Disables all other active user accounts by default (configurable via `IDRAC_DISABLE_OTHER_USERS`).
-- Rotates credentials on a configurable age threshold (`IDRAC_ROTATE_AFTER_DAYS`), or immediately (if unset, missing from Vault, or still using `root` / `calvin`).
-- Connects directly to iDRACs or proxies Redfish requests over SSH through a jumphost (`IDRAC_JUMPHOST`), without requiring `racadm` or `idracadm7`.
+- Rotates immediately if using `root`/`calvin`, if `IDRAC_ROTATE_AFTER_DAYS` is unset, or if the Vault secret is older than that threshold.
+- Communicates via Redfish over HTTPS directly or through an SSH jumphost (`IDRAC_JUMPHOST`), with no `racadm` or `idracadm7` required.
 - Passwords are never printed (`no_log`) and aren't written to disk on the jumphost (pipelining).
 
 ## Prerequisites

@@ -109,7 +109,7 @@
     validate_certs: false
   delegate_to: "{{ via }}"
 
-- name: Remember the password for the later steps
+- name: Save new password for later tasks
   ansible.builtin.set_fact:
     new_passwords: "{{ new_passwords | default({}) | combine({acct.name: password}) }}"
   no_log: true
