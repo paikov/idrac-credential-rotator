@@ -21,7 +21,7 @@ DUPLICATE_MONITOR = [
 ]
 
 
-def test_failed_patch_removes_new_vault_record_when_there_was_no_old_one(need_vault, tmp_path, start_idrac):
+def test_failed_patch_deletes_new_vault_secret(need_vault, tmp_path, start_idrac):
     idrac = start_idrac(write_idrac_config(tmp_path, "PATCH01", DUPLICATE_MONITOR), service_tag="PATCH01")
     inventory_file = write_inventory(tmp_path, idrac["port"])
     run_prefix = make_run_prefix("patch_no_old_record")
@@ -37,7 +37,7 @@ def test_failed_patch_removes_new_vault_record_when_there_was_no_old_one(need_va
     get_accounts(idrac["port"], "root", "calvin")
 
 
-def test_failed_patch_restores_old_vault_record(need_vault, tmp_path, start_idrac):
+def test_failed_patch_restores_previous_vault_secret(need_vault, tmp_path, start_idrac):
     idrac = start_idrac(write_idrac_config(tmp_path, "PATCH02", DUPLICATE_MONITOR), service_tag="PATCH02")
     inventory_file = write_inventory(tmp_path, idrac["port"])
     run_prefix = make_run_prefix("patch_old_record")
@@ -68,7 +68,7 @@ def test_no_free_account_slot_stops_the_run(need_vault, tmp_path, start_idrac):
     assert not vault_secret_exists(secret_path(run_prefix, "FULL001", "admin"))
 
 
-def test_other_hosts_are_rotated_when_the_first_one_fails(need_vault, tmp_path, start_idrac):
+def test_partial_failure_still_rotates_healthy_hosts(need_vault, tmp_path, start_idrac):
     # the first host has a different root password, so the login with root/calvin is refused there
     wrong_root = [("root", "NotCalvin123", "Administrator", 2, True)]
     first = start_idrac(write_idrac_config(tmp_path, "HOSTA01", wrong_root), service_tag="HOSTA01")

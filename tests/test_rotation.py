@@ -120,7 +120,7 @@ def test_rotate_after_days_zero_rotates_immediately(need_vault, tmp_path, fake_i
     assert second_monitor["password"] != first_monitor["password"]
 
 
-def test_factory_login_rotates_even_when_rotate_after_days_is_large(need_vault, tmp_path, fake_idrac):
+def test_factory_root_always_rotates(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
     run_prefix = make_run_prefix("factory_login")
     service_tag = fake_idrac["service_tag"]
