@@ -73,7 +73,7 @@ all:
 | `IDRAC_MONITOR_USERNAME` | no | `monitor` | `ReadOnly` account name (cannot be `root`) |
 | `IDRAC_CREATE_MONITOR_USER` | no | `true` | Create the `ReadOnly` account (`true` or `false`) |
 | `IDRAC_DISABLE_OTHER_USERS` | no | `true` | Disable other active users on slots 2–16 (`true` or `false`) |
-| `IDRAC_JUMPHOST` | no | direct | SSH hop (`host` or `user@host`) |
+| `IDRAC_JUMPHOST` | no | direct | SSH jumphost (`host` or `user@host`) |
 
 ## Tests
 
