@@ -5,7 +5,8 @@
     url_username: "{{ auth_user }}"
     url_password: "{{ auth_password }}"
     force_basic_auth: true
-    validate_certs: false
+    validate_certs: "{{ tls_validate_certs | bool }}"
+    ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
   delegate_to: "{{ via }}"
   register: table
 
@@ -73,7 +74,8 @@
           Password: "{{ password }}"
           RoleId: "{{ acct.role }}"
           Enabled: true
-        validate_certs: false
+        validate_certs: "{{ tls_validate_certs | bool }}"
+        ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
         status_code: [200, 204]
       delegate_to: "{{ via }}"
       register: patch
@@ -106,7 +108,8 @@
     url_username: "{{ acct.name }}"
     url_password: "{{ password }}"
     force_basic_auth: true
-    validate_certs: false
+    validate_certs: "{{ tls_validate_certs | bool }}"
+    ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
   delegate_to: "{{ via }}"
 
 - name: Save new password for later tasks

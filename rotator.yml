@@ -7,6 +7,8 @@
 #   IDRAC_ADMIN_USERNAME            username of the Administrator user (default: admin)
 #   IDRAC_MONITOR_USERNAME          username of the ReadOnly user (default: monitor)
 #   IDRAC_DISABLE_OTHER_USERS       set to false to keep other accounts enabled (disable all other accounts if unset)
+#   IDRAC_VALIDATE_CERTS            validate iDRAC TLS certificates (default: false)
+#   IDRAC_CA_BUNDLE                 PEM CA bundle path for iDRAC TLS verification (use system trust store if unset)
 #   IDRAC_JUMPHOST                  connect to iDRAC via jumphost, configured either as "host" or "user@host" (connect directly if unset)
 #   VAULT_ADDR, VAULT_TOKEN         self explanatory
 #   VAULT_MOUNT                     set to your mount, such as "/ui/my_org/secrets"
@@ -34,6 +36,9 @@
     # Connectivity vars
     jumphost: "{{ lookup('env', 'IDRAC_JUMPHOST') }}"
     via: "{{ 'idrac_jumphost' if jumphost != '' else inventory_hostname }}"
+    # TLS vars
+    tls_validate_certs: "{{ idrac_validate_certs | default(lookup('env', 'IDRAC_VALIDATE_CERTS')) | lower | default('false', true) }}"
+    tls_ca_bundle: "{{ idrac_ca_bundle | default(lookup('env', 'IDRAC_CA_BUNDLE'), true) }}"
   tasks:
     - name: Fail fast if environment variables are invalid
       ansible.builtin.assert:
@@ -42,6 +47,7 @@
           - rotate_after_days is match('^[0-9]*$')
           - disable_others in ['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']
           - idrac_create_monitor_user in ['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']
+          - tls_validate_certs in ['true', 'false', 'yes', 'no', '1', '0', 'on', 'off']
           - admin_name is match('^[A-Za-z0-9_.-]{1,16}$')
           - monitor_name is match('^[A-Za-z0-9_.-]{1,16}$')
           - admin_name != monitor_name
@@ -54,6 +60,7 @@
           IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must be strings of up to 16 letters, digits, "_", "." or "-"
           IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must be different
           IDRAC_ADMIN_USERNAME and IDRAC_MONITOR_USERNAME must not be "root"
+          IDRAC_VALIDATE_CERTS must be either true or false
         quiet: true
 
     - name: Fail fast if Vault is not accessible # noqa: run-once[task]
@@ -85,7 +92,8 @@
     - name: Extract service tag from iDRAC if not in inventory
       ansible.builtin.uri:
         url: "{{ idrac_url }}/redfish/v1/"
-        validate_certs: false
+        validate_certs: "{{ tls_validate_certs | bool }}"
+        ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
       delegate_to: "{{ via }}"
       register: service_root
       when: idrac_service_tag is not defined
@@ -120,7 +128,8 @@
         url_username: "{{ auth_user }}"
         url_password: "{{ auth_password }}"
         force_basic_auth: true
-        validate_certs: false
+        validate_certs: "{{ tls_validate_certs | bool }}"
+        ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
         status_code: [200, 401, 403]
       delegate_to: "{{ via }}"
       register: login

@@ -8,6 +8,7 @@ Ansible playbook to create and rotate Dell iDRAC Redfish credentials and store t
 - Manages an `Administrator` account (default `admin`) and an optional `ReadOnly` account (default `monitor`), generating 20-character alphanumeric passwords per account and host and disabling other active users on slots 2–16 by default.
 - Writes new credentials to Vault **before** patching the iDRAC, checks that the new password logs in, and rolls back Vault if the iDRAC update fails.
 - Reads the service tag from `/redfish/v1/` unless `idrac_service_tag` is set in inventory, storing secrets at `<VAULT_MOUNT>/<VAULT_PREFIX>/<service_tag>/<username>`.
+- Can accept self-signed TLS certificates or use a PEM CA bundle (`IDRAC_VALIDATE_CERTS` / `IDRAC_CA_BUNDLE`).
 - Uses `no_log` on credential tasks and SSH pipelining when connecting through a jumphost.
 
 ## Setup
@@ -73,6 +74,8 @@ all:
 | `IDRAC_MONITOR_USERNAME` | no | `monitor` | `ReadOnly` account name (cannot be `root`) |
 | `IDRAC_CREATE_MONITOR_USER` | no | `true` | Create the `ReadOnly` account (`true` or `false`) |
 | `IDRAC_DISABLE_OTHER_USERS` | no | `true` | Disable other active users on slots 2–16 (`true` or `false`) |
+| `IDRAC_VALIDATE_CERTS` | no | `true` | Verify iDRAC TLS certificates |
+| `IDRAC_CA_BUNDLE` | no | — | Path to a PEM CA bundle; if set, must be available on the control node or jumphost |
 | `IDRAC_JUMPHOST` | no | direct | SSH jumphost (`host` or `user@host`) |
 
 ## Tests
