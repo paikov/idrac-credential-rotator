@@ -11,6 +11,7 @@ Ansible playbook that sets up and rotates credentials on Dell iDRACs via Redfish
 - Retrieves each server's Dell Service Tag automatically via Redfish and stores credentials at `<VAULT_MOUNT>/<VAULT_PREFIX>/<service_tag>/<username>`.
 - Disables all other active user accounts by default (configurable via `IDRAC_DISABLE_OTHER_USERS`).
 - Rotates credentials on a configurable age threshold (`IDRAC_ROTATE_AFTER_DAYS`), or immediately (if unset, missing from Vault, or still using `root` / `calvin`).
+- Can accept self-signed TLS certificates or use a PEM CA bundle (`IDRAC_VALIDATE_CERTS` / `IDRAC_CA_BUNDLE`).
 - Connects directly to iDRACs or proxies Redfish requests over SSH through a jumphost (`IDRAC_JUMPHOST`), without requiring `racadm` or `idracadm7`.
 
 ## Prerequisites
@@ -42,7 +43,7 @@ IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 ## Environment Variables
 | variable | required/optional | function |
 |---|---|---|
-| `VAULT_ADDR` | required | HashiCorp Vault server URL (for example, `https://vault.example.com`) |
+| `VAULT_ADDR` | required | - | HashiCorp Vault server URL (for example, `https://vault.example.com`) |
 | `VAULT_TOKEN` | required | Vault authentication token used to read and write secrets |
 | `VAULT_MOUNT` | required | HashiCorp Vault KV v2 secrets engine mount path (for example, `secret`) |
 | `VAULT_PREFIX` | optional | *(default `accounts/idrac`)*: Base path inside the KV v2 mount where iDRAC credentials are stored under `<service_tag>/<username>` |
@@ -53,4 +54,6 @@ IDRAC_ROTATE_AFTER_DAYS=90 ansible-playbook rotator.yml -i inventory/hosts.yml
 | `IDRAC_MONITOR_USERNAME` | optional | *(default: `monitor`)*: Username for the `ReadOnly` account, cannot be `root`) |
 | `IDRAC_CREATE_MONITOR_USER` | optional | *(default: `true`)*: Create the `ReadOnly` account if `true`, don't create if `false` |
 | `IDRAC_DISABLE_OTHER_USERS` | optional | *(default: `true`)*: Disables active iDRAC user accounts other than the configured admin and monitor users |
+| `IDRAC_VALIDATE_CERTS` | no | `true` | Verify iDRAC TLS certificates |
+| `IDRAC_CA_BUNDLE` | no | — | Path to a PEM CA bundle; if set, must be available on the control node or jumphost |
 | `IDRAC_JUMPHOST` | optional | *(connects directly if unset)*: SSH jumphost (`host` or `user@host`) used to reach iDRAC Redfish endpoints |

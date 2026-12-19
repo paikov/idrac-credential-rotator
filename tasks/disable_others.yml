@@ -6,7 +6,8 @@
     url_username: "{{ admin_name }}"
     url_password: "{{ new_passwords[admin_name] }}"
     force_basic_auth: true
-    validate_certs: false
+    validate_certs: "{{ tls_validate_certs | bool }}"
+    ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
   delegate_to: "{{ via }}"
   register: table
 
@@ -20,7 +21,8 @@
     body_format: json
     body:
       Enabled: false
-    validate_certs: false
+    validate_certs: "{{ tls_validate_certs | bool }}"
+    ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
     status_code: [200, 204]
   delegate_to: "{{ via }}"
   vars:
