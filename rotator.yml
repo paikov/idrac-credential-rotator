@@ -37,7 +37,7 @@
     jumphost: "{{ lookup('env', 'IDRAC_JUMPHOST') }}"
     via: "{{ 'idrac_jumphost' if jumphost != '' else inventory_hostname }}"
     # TLS vars
-    tls_validate_certs: "{{ idrac_validate_certs | default(lookup('env', 'IDRAC_VALIDATE_CERTS') | lower | default('false', true) }}"
+    tls_validate_certs: "{{ idrac_validate_certs | default(lookup('env', 'IDRAC_VALIDATE_CERTS')) | lower | default('false', true) }}"
     tls_ca_bundle: "{{ idrac_ca_bundle | default(lookup('env', 'IDRAC_CA_BUNDLE'), true) }}"
   tasks:
     - name: Fail fast if environment variables are invalid
