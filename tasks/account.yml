@@ -42,6 +42,17 @@
   when: not (password is regex('[a-z]') and password is regex('[A-Z]') and password is regex('[0-9]'))
   no_log: true
 
+- name: Verify that the generated password meets iDRAC requirements
+  ansible.builtin.assert:
+    that:
+      - password | length == 20
+      - password is regex('[a-z]')
+      - password is regex('[A-Z]')
+      - password is regex('[0-9]')
+    fail_msg: Generated password did not meet iDRAC requirements.
+    quiet: true
+  no_log: true
+
 - name: Store in Vault, then change the iDRAC
   no_log: true
   block:
