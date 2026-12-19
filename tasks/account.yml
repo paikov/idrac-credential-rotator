@@ -27,17 +27,20 @@
   vars:
     read_path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
 
-# Silly workaround to keep trying to generate a password, until hitting one that iDRAC will actually accept
-- name: Generate the new password
+- name: Reset password if already exists
   ansible.builtin.set_fact:
-    password: "{{ lookup('ansible.builtin.password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+    password: ""
     written_version: ""
-  until:
-    - password is regex('[a-z]')
-    - password is regex('[A-Z]')
-    - password is regex('[0-9]')
-  retries: 10
-  delay: 0
+  no_log: true
+
+# Silly workaround to keep trying to generate a password, until hitting one that iDRAC will actually accept
+- name: Generate a password until it meets the criteria
+  ansible.builtin.set_fact:
+    password: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=20) }}"
+  loop: "{{ range(20) | list }}"
+  loop_control:
+    label: "attempt {{ item + 1 }}"
+  when: not (password is regex('[a-z]') and password is regex('[A-Z]') and password is regex('[0-9]'))
   no_log: true
 
 - name: Store in Vault, then change the iDRAC
@@ -109,7 +112,7 @@
     ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
   delegate_to: "{{ via }}"
 
-- name: Remember the password for the later steps
+- name: Save new password for later tasks
   ansible.builtin.set_fact:
     new_passwords: "{{ new_passwords | default({}) | combine({acct.name: password}) }}"
   no_log: true

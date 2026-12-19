@@ -17,7 +17,6 @@
   hosts: idrac
   connection: local
   gather_facts: false
-  serial: 1
   vars:
     # Vault vars
     vault_mount: "{{ lookup('env', 'VAULT_MOUNT') }}"
@@ -101,7 +100,7 @@
 
     - name: Verify that service tag is valid, just in case
       ansible.builtin.assert:
-        that: service_tag is match('^[A-Za-z0-9]{7}$') # only 7-char strings accepted, please change if needed
+        that: service_tag is match('^[A-Za-z0-9]{7}$') # only 7-char service tags accepted, please change if needed
         quiet: true
 
     - name: Read the admin credentials from Vault
@@ -135,12 +134,12 @@
       delegate_to: "{{ via }}"
       register: login
 
-    - name: Fail if login failed
+    - name: Fail on bad iDRAC login
       ansible.builtin.fail:
         msg: "{{ inventory_hostname }} refused the login for {{ auth_user }} (HTTP {{ login.status }})"
       when: login.status != 200
 
-    - name: Determine if credential rotation is needed
+    - name: Compute credential age
       ansible.builtin.set_fact:
         is_factory_login: "{{ auth_user == 'root' and auth_password == 'calvin' }}"
         days_since_rotation: >-
@@ -148,7 +147,7 @@
              if admin_secret.created | default('', true) else 99999 }}
       no_log: true
 
-    - name: Skip server if nothing needs to be done
+    - name: Skip host when rotation is not due
       when: not (is_factory_login or rotate_after_days == '' or days_since_rotation | float >= rotate_after_days | int)
       block:
         - name: Rotation not needed
@@ -157,7 +156,7 @@
         - name: Next server
           ansible.builtin.meta: end_host
 
-    - name: Create or rotate the accounts, monitor first so admin can be changed last
+    - name: Rotate monitor first, then admin
       ansible.builtin.include_tasks: tasks/account.yml
       loop: >-
         {{ ([{'name': monitor_name, 'role': 'ReadOnly'}]
