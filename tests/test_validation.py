@@ -1,5 +1,4 @@
 import pytest
-
 from helpers import assert_failed, output_of, run_rotator, write_inventory
 
 # Validation runs first in the playbook, so no iDRAC or Vault is needed here.

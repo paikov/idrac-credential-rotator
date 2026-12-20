@@ -4,7 +4,6 @@ import subprocess
 import time
 
 import pytest
-
 from helpers import find_free_port, make_service_tag
 
 
@@ -31,13 +30,17 @@ def start_idrac():
     # Every iDRAC started this way is stopped at the end of the test.
     processes = []
 
-    def start(config_file=None, service_tag=None):
+    def start(config_file=None, service_tag=None, tls_cert=None, tls_key=None):
         if service_tag is None:
             service_tag = make_service_tag()
         port = find_free_port()
         command = ["fake-idrac", "--host", "127.0.0.1", "--port", str(port), "--service-tag", service_tag]
         if config_file is not None:
             command.extend(["--config", str(config_file)])
+        if tls_cert is not None:
+            command.extend(["--tls-cert", str(tls_cert)])
+        if tls_key is not None:
+            command.extend(["--tls-key", str(tls_key)])
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
@@ -53,7 +56,6 @@ def start_idrac():
     for process in processes:
         process.kill()
         process.wait()
-
 
 @pytest.fixture
 def fake_idrac(start_idrac):
