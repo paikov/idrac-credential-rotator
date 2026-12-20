@@ -162,6 +162,8 @@ def run_rotator(
     rotate_after_days="",
     vault_addr=None,
     vault_token=None,
+    validate_certs=None,
+    ca_bundle=None,
 ):
     # defaults: log in as the factory root/calvin; pass username="" and password="" to use the admin login from Vault
     overrides = {
@@ -178,6 +180,10 @@ def run_rotator(
         overrides["VAULT_ADDR"] = vault_addr
     if vault_token is not None:
         overrides["VAULT_TOKEN"] = vault_token
+    if validate_certs is not None:
+        overrides["IDRAC_VALIDATE_CERTS"] = validate_certs
+    if ca_bundle is not None:
+        overrides["IDRAC_CA_BUNDLE"] = ca_bundle
     return run_playbook(inventory_file, build_env(overrides))
 
 
