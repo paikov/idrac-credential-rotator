@@ -2,6 +2,7 @@ import subprocess
 
 import pytest
 from helpers import (
+    assert_failed,
     assert_ok,
     make_run_prefix,
     output_of,
@@ -133,17 +134,7 @@ def test_tls_fails_with_untrusted_ca_bundle(need_vault, tmp_path, start_idrac, c
         validate_certs="true",
         ca_bundle=str(custom_ca["other_ca_cert"]),
     )
-
-    combined = output_of(result).lower()
-    assert result.returncode != 0, output_of(result)
-    # Check for a few common TLS error words instead of hardcoding one exact message.
-    has_tls_error = (
-        "certificate verify failed" in combined
-        or "ssl" in combined
-        or "tls" in combined
-        or "ca" in combined
-    )
-    assert has_tls_error, output_of(result)
+    assert_failed(result, "certificate verify failed")
 
     # Nothing should have been saved to Vault if the TLS handshake failed.
     assert not vault_secret_exists(secret_path(run_prefix, service_tag, "admin"))
@@ -166,7 +157,7 @@ def test_tls_fails_without_ca_bundle_when_validation_enabled(need_vault, tmp_pat
         ca_bundle="",
     )
 
-    assert result.returncode != 0, output_of(result)
+    assert_failed(result, "certificate verify failed")
     assert not vault_secret_exists(secret_path(run_prefix, service_tag, "admin"))
     assert not vault_secret_exists(secret_path(run_prefix, service_tag, "monitor"))
 
