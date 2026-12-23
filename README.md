@@ -74,7 +74,7 @@ all:
 | `IDRAC_MONITOR_USERNAME` | no | `monitor` | `ReadOnly` account name (cannot be `root`) |
 | `IDRAC_CREATE_MONITOR_USER` | no | `true` | Create the `ReadOnly` account (`true` or `false`) |
 | `IDRAC_DISABLE_OTHER_USERS` | no | `true` | Disable other active users on slots 2–16 (`true` or `false`) |
-| `IDRAC_VALIDATE_CERTS` | no | `true` | Verify iDRAC TLS certificates |
+| `IDRAC_VALIDATE_CERTS` | no | `false` | Verify iDRAC TLS certificates |
 | `IDRAC_CA_BUNDLE` | no | — | Path to a PEM CA bundle; if set, must be available on the control node or jumphost |
 | `IDRAC_JUMPHOST` | no | direct | SSH jumphost (`host` or `user@host`) |
 
