@@ -111,8 +111,8 @@
     - name: Pick the credentials
       ansible.builtin.set_fact:
         admin_secret: "{{ vault_read }}"
-        auth_user: "{{ env_user if env_user else admin_name | default('') }}"
-        auth_password: "{{ env_password if env_user else vault_read.secret.password | default('') }}"
+        auth_user: "{{ env_user if env_user else (admin_name if vault_read.found else 'root') }}"
+        auth_password: "{{ env_password if env_user else ((vault_read.secret.password | default('')) if vault_read.found else 'calvin') }}"
       no_log: true
 
     - name: Fail if we have no credentials

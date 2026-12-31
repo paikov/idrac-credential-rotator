@@ -34,6 +34,14 @@ def test_initial_rotation_creates_admin_and_monitor(need_vault, tmp_path, fake_i
     assert_good_password(monitor["password"])
     assert admin["password"] != monitor["password"]
 
+def test_factory_fallback_without_credentials_or_vault_record(need_vault, tmp_path, fake_idrac):
+    inventory_file = write_inventory(tmp_path, fake_idrac["port"])
+    run_prefix = make_run_prefix("factory_fallback")
+    result = run_rotator(inventory_file, run_prefix, username=None, password=None, rotate_after_days="180")
+    assert_ok(result)
+    admin, monitor = read_both(run_prefix, fake_idrac["service_tag"])
+    assert_good_password(admin["password"])
+    assert_good_password(monitor["password"])
 
 def test_old_root_calvin_fails_after_rotation(need_vault, tmp_path, fake_idrac):
     inventory_file = write_inventory(tmp_path, fake_idrac["port"])
