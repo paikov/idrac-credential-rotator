@@ -31,6 +31,7 @@
   ansible.builtin.set_fact:
     password: ""
     written_version: ""
+    patch: {}
   no_log: true
 
 # Silly workaround to keep trying to generate a password, until hitting one that iDRAC will actually accept
@@ -91,26 +92,81 @@
       delegate_to: "{{ via }}"
       register: patch
 
+  # If we ended up here, that means that the state of the password change is uncertain
+  # and we have to check both the new and the old passwords to determine which one works
   rescue:
+    - name: Check whether the new credential works
+      ansible.builtin.uri:
+        url: "{{ idrac_url }}{{ system_path }}"
+        url_username: "{{ acct.name }}"
+        url_password: "{{ password }}"
+        force_basic_auth: true
+        validate_certs: "{{ tls_validate_certs | bool }}"
+        ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
+        status_code: [200, 401, 403]
+      delegate_to: "{{ via }}"
+      register: new_credential_check
+      failed_when: false
+      when: written_version != ''
+
+    - name: Check whether the previous credential works
+      ansible.builtin.uri:
+        url: "{{ idrac_url }}{{ system_path }}"
+        url_username: "{{ acct.name }}"
+        url_password: "{{ vault_read.secret.password }}"
+        force_basic_auth: true
+        validate_certs: "{{ tls_validate_certs | bool }}"
+        ca_path: "{{ tls_ca_bundle if tls_ca_bundle else omit }}"
+        status_code: [200, 401, 403]
+      delegate_to: "{{ via }}"
+      register: old_credential_check
+      failed_when: false
+      when:
+        - new_credential_check.status | default(-1) == 401
+        - vault_read.secret.password | default('') is string
+        - vault_read.secret.password | default('', true) | length > 0
+
+    # Only true if the new password was rejected, because otherwise the old one is never tried
+    - name: Decide whether to roll back
+      ansible.builtin.set_fact:
+        old_password_still_works: "{{ old_credential_check.status | default(-1) == 200 }}"
+
     - name: Put the old record back in Vault
       community.hashi_vault.vault_write:
         path: "{{ vault_mount }}/data/{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
         data:
+          options:
+            cas: "{{ written_version | int }}"
           data: "{{ vault_read.secret }}"
-      when: written_version != '' and vault_read.found
+      when:
+        - written_version != ''
+        - vault_read.found
+        - old_password_still_works
 
-    - name: Or remove what we wrote if there was no old record
-      community.hashi_vault.vault_kv2_delete:
-        engine_mount_point: "{{ vault_mount }}"
-        path: "{{ vault_prefix }}/{{ service_tag }}/{{ acct.name }}"
-        versions: ["{{ written_version }}"]
-      when: written_version != '' and not vault_read.found
+    - name: Report that the new password works
+      ansible.builtin.fail:
+        msg: >-
+          Changing {{ acct.name }} on {{ inventory_hostname }} reported an error (HTTP {{ patch.status | default('?') }}),
+          but the new credential works. It is kept in Vault.
+      when: new_credential_check.status | default(-1) == 200
+      no_log: false
 
-    - name: Report the failure
+    - name: Report the rollback
       ansible.builtin.fail:
         msg: >-
           Could not change {{ acct.name }} on {{ inventory_hostname }} (HTTP {{ patch.status | default('?') }}).
-          The iDRAC is unchanged and Vault has been put back.
+          The previous credential works and its Vault record was restored.
+      when:
+        - written_version != ''
+        - vault_read.found
+        - old_password_still_works
+      no_log: false
+
+    - name: Report an unknown result
+      ansible.builtin.fail:
+        msg: >-
+          Could not change {{ acct.name }} on {{ inventory_hostname }} (HTTP {{ patch.status | default('?') }}).
+          The credential state is uncertain. Check iDRAC and Vault versions before retrying.
       no_log: false
 
 - name: Verify that the new password works
