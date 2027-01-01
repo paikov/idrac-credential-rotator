@@ -2,7 +2,6 @@ import base64
 import json
 import os
 import random
-import socket
 import ssl
 import subprocess
 import urllib.request
@@ -17,14 +16,6 @@ def make_service_tag():
     for number in range(7):
         tag = tag + random.choice(characters)
     return tag
-
-
-def find_free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
 
 
 def run_vault_command(vault_args):
