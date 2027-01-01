@@ -30,7 +30,10 @@ def start_idrac():
     # Every iDRAC started this way is stopped at the end of the test.
     processes = []
 
-    def start(config_file=None, service_tag=None, tls_cert=None, tls_key=None):
+    def start(
+        config_file=None, service_tag=None, tls_cert=None, tls_key=None,
+        drop_account_patch_response=False, next_system_get_status=None,
+    ):
         if service_tag is None:
             service_tag = make_service_tag()
         port = find_free_port()
@@ -41,6 +44,10 @@ def start_idrac():
             command.extend(["--tls-cert", str(tls_cert)])
         if tls_key is not None:
             command.extend(["--tls-key", str(tls_key)])
+        if drop_account_patch_response:
+            command.append("--drop-account-patch-response")
+        if next_system_get_status is not None:
+            command.extend(["--next-system-get-status", str(next_system_get_status)])
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,

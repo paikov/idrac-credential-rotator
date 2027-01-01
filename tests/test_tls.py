@@ -5,7 +5,6 @@ from helpers import (
     assert_failed,
     assert_ok,
     make_run_prefix,
-    output_of,
     read_both,
     run_rotator,
     secret_path,
